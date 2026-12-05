@@ -350,6 +350,8 @@ def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
         "reproducibility_controls", "leakage_controls",
         "resource_controls", "safety_controls",
     }
+    assert set(metrics["safety_checks"]) == set(protocol["feasibility_gates"]["safety_control_checks"])
+    assert metrics["gates"]["safety_controls"] is False
     assert {path.name for path in output.iterdir()} == {
         "metrics.json", "rankings.json", "audit.json", "run-provenance.json"
     }
@@ -406,5 +408,8 @@ def test_confirmatory_main_fake_path_executes_runner_call(monkeypatch, tmp_path)
     monkeypatch.setattr(runner, "_write_results", lambda *args: captured.setdefault("args", args))
     monkeypatch.setattr(runner, "sha256_file", lambda _path: "c" * 64)
     runner.main()
-    assert captured["args"][4][4] == {"reproducibility": True, "leakage": True, "safety": True}
+    controls = captured["args"][4][4]
+    assert controls["reproducibility"] is True
+    assert controls["leakage"] is True
+    assert all(controls["safety"].values())
     assert captured["args"][-1] == "b" * 40

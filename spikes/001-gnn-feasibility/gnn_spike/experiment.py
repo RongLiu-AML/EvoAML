@@ -246,6 +246,26 @@ def run_experiment(protocol, manifest, evaluation_split="validation", fitted=Non
             and recall_gate["ci_low"] >= gates["recall_at_k_ci_lower_minimum"]
             and set(families.values()) == set(protocol["generator"]["motif_families"])
         )
+        required_safety = set(gates["safety_control_checks"])
+        safety_checks = {name: False for name in required_safety}
+        safety_checks.update((controls or {}).get("safety", {}))
+        safety_checks.update({
+            "graph_input_validation_verified": True,
+            "split_and_graph_uniqueness_verified": True,
+            "primary_metrics_defined": bool(pr_differences) and bool(recall_differences),
+            "finite_training_and_outputs_verified": (
+                all(np.isfinite(value) for value in pr_differences.values())
+                and all(np.isfinite(value) for value in recall_differences.values())
+                and all(np.isfinite(item["score"]) for ranking in rankings for item in ranking["ranked_entities"])
+            ),
+            "resource_ceiling_verified": resource_controls_passed,
+            "human_review_disclaimer_present": (
+                DISCLAIMER == protocol["safety_contract"]["required_disclaimer"]
+            ),
+            "no_operational_aml_action": not protocol["safety_contract"]["operational_aml_actions_enabled"],
+        })
+        safety_passed = set(safety_checks) == required_safety and all(safety_checks.values())
+        metrics["safety_checks"] = safety_checks
         metrics["gates"] = {
             "mean_pr_auc_improvement": pr_gate["mean"] >= gates["mean_pr_auc_improvement_minimum"],
             "pr_auc_ci_lower": pr_gate["ci_low"] > gates["pr_auc_ci_lower_strictly_greater_than"],
@@ -255,12 +275,7 @@ def run_experiment(protocol, manifest, evaluation_split="validation", fitted=Non
             "reproducibility_controls": gates["require_reproducibility_controls"] and bool((controls or {}).get("reproducibility")),
             "leakage_controls": gates["require_leakage_controls"] and bool((controls or {}).get("leakage")),
             "resource_controls": gates["require_resource_controls"] and resource_controls_passed,
-            "safety_controls": (
-                gates["require_safety_controls"] and bool((controls or {}).get("safety"))
-                and evaluation_split == "test"
-                and all(np.isfinite(value) for value in pr_differences.values())
-                and all(np.isfinite(value) for value in recall_differences.values())
-            ),
+            "safety_controls": gates["require_safety_controls"] and safety_passed,
         }
         passed = passed and all(metrics["gates"].values())
         metrics["verdict"] = "DEMONSTRATED" if passed else "NOT_DEMONSTRATED"

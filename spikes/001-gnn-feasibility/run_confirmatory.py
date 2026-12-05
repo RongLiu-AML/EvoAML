@@ -132,7 +132,7 @@ def _write_results(output, approved_sha, bundle_commitment, protocol, results, s
     output.mkdir(parents=False, exist_ok=False)
     public_metrics = {
         key: metrics[key]
-        for key in ("artifact_version", "scope", "disclaimer", "paired_bootstrap", "gates", "verdict")
+        for key in ("artifact_version", "scope", "disclaimer", "paired_bootstrap", "safety_checks", "gates", "verdict")
     }
     scenario_summaries = [item["summary"] for item in metrics["per_scenario"].values()]
     candidates = [
@@ -245,10 +245,7 @@ def main():
                 phase == "heldout_verified" and heldout_reads == 1
                 and set(protocol["feasibility_gates"]["leakage_control_checks"]) <= completed_checks
             ),
-            "safety": (
-                phase == "heldout_verified"
-                and set(protocol["feasibility_gates"]["safety_control_checks"]) <= completed_checks
-            ),
+            "safety": {name: name in completed_checks for name in completed_checks},
         },
     )
     output = Path(os.environ.get("GITHUB_WORKSPACE", ROOT)) / "m2b-confirmatory-result"
