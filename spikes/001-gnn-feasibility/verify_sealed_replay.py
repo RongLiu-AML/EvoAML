@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 import importlib.metadata
 import json
+import os
+os.environ["OPENBLAS_CORETYPE"] = "Haswell"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["OMP_NUM_THREADS"] = "1"
 from pathlib import Path
 import platform
 import subprocess
