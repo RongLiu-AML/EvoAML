@@ -31,6 +31,7 @@ def implementation_hashes():
     paths = sorted((ROOT / "gnn_spike").glob("*.py")) + [
         ROOT / "run_validation.py", ROOT / "compare_replays.py",
         ROOT / "run_confirmatory.py",
+        ROOT / "tests/test_stage1.py",
         ROOT / "replay-requirements.txt",
         ROOT.parents[1] / ".github/workflows/m2b-confirmatory.yml",
     ]
