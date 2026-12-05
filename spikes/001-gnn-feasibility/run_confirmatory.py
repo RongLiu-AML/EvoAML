@@ -200,15 +200,18 @@ def main():
         raise RuntimeError("a rerun would reuse a consumed held-out bundle")
     approved_sha = _required_environment("M2B_APPROVED_SEAL_SHA")
     _verify_preregistration(approved_sha)
+    completed_checks = {"preregistration_verified"}
     public = json.loads((ROOT / "public-split-manifest.json").read_text())
     protocol = json.loads((ROOT / "protocol.json").read_text())
     consumption_tag_sha = _verify_consumption_record(
         approved_sha, protocol, public["withheld_full_test_manifest_sha256"]
     )
+    completed_checks.add("consumption_record_verified")
     # Freeze all trained states and early-stopping choices before secret access.
     phase = "public_training"
     fitted = fit_frozen_models(protocol, public)
     phase = "models_frozen"
+    completed_checks.add("models_frozen_before_secret")
     frozen_hashes = [
         {"seed": seed, "semantic_hash": model.semantic_hash()}
         for seed, model in fitted["models"]
@@ -222,11 +225,15 @@ def main():
         raise RuntimeError("held-out access attempted before model freeze")
     encoded_bundle = _required_environment("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64")
     heldout_reads += 1
+    if heldout_reads == 1:
+        completed_checks.add("heldout_read_exactly_once")
     bundle = _decode_bundle(
         encoded_bundle,
         public["withheld_full_test_manifest_sha256"],
     )
+    completed_checks.update({"bundle_commitment_verified", "bundle_schema_verified"})
     _verify_bundle_identity(bundle, public)
+    completed_checks.add("bundle_identity_verified")
     phase = "heldout_verified"
 
     manifest = {"train": public["train"], "validation": public["validation"], "test_public": public["test_public"], "test": bundle["test"]}
@@ -234,8 +241,14 @@ def main():
         protocol, manifest, fitted=fitted, started=started,
         controls={
             "reproducibility": reproducible,
-            "leakage": phase == "heldout_verified" and heldout_reads == 1,
-            "safety": phase == "heldout_verified" and heldout_reads == 1,
+            "leakage": (
+                phase == "heldout_verified" and heldout_reads == 1
+                and set(protocol["feasibility_gates"]["leakage_control_checks"]) <= completed_checks
+            ),
+            "safety": (
+                phase == "heldout_verified"
+                and set(protocol["feasibility_gates"]["safety_control_checks"]) <= completed_checks
+            ),
         },
     )
     output = Path(os.environ.get("GITHUB_WORKSPACE", ROOT)) / "m2b-confirmatory-result"

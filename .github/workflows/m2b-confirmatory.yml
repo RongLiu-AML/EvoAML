@@ -16,8 +16,12 @@ jobs:
       - name: Atomically consume the Stage 2 bundle
         env:
           GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          REF_PROTECTED: ${{ github.ref_protected }}
         run: |
           set -euo pipefail
+          test "$REF_PROTECTED" = true
+          test "${WORKFLOW_REF##*@}" = refs/heads/main
           test "$GITHUB_RUN_ATTEMPT" -eq 1
           approval_tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/m2b-stage2-v1-approved" --jq .object.sha)"
           approval="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${approval_tag_sha}")"
@@ -34,6 +38,8 @@ jobs:
             --jq .content | base64 -d > /tmp/m2b-approved-manifest.json
           test "$(sha256sum /tmp/m2b-approved-protocol.json | cut -d' ' -f1)" = "$protocol_hash"
           test "$(jq -r .withheld_full_test_manifest_sha256 /tmp/m2b-approved-manifest.json)" = "$commitment"
+          expected_message="$(printf 'approved_seal_sha=%s\nprotocol_sha256=%s\nbundle_commitment_sha256=%s' "$approved_sha" "$protocol_hash" "$commitment")"
+          test "$message" = "$expected_message"
           gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
             -f ref=refs/tags/m2b-stage2-v1-consumed -f sha="$approval_tag_sha"
 

@@ -7,6 +7,7 @@ import json
 import os
 import threading
 
+import numpy as np
 import pytest
 
 
@@ -47,6 +48,9 @@ def test_confirmatory_workflow_has_no_runtime_configuration_inputs():
     assert "--require-hashes" in workflow
     assert "m2b-stage2-v1-approved" in workflow
     assert 'test "$GITHUB_SHA" = "$approved_sha"' in workflow
+    assert 'test "$REF_PROTECTED" = true' in workflow
+    assert 'refs/heads/main' in workflow
+    assert 'test "$message" = "$expected_message"' in workflow
     gate_job = workflow.split("  consume-gate:", 1)[1].split("  confirmatory:", 1)[0]
     confirmatory_job = workflow.split("  confirmatory:", 1)[1]
     assert "environment:" not in gate_job
@@ -144,6 +148,49 @@ def test_atomic_unique_ref_concurrent_first_consumption_has_one_winner():
     assert refs == {"consumed": "existing-approved-tag-object"}
 
 
+def test_consumption_record_rejects_tampered_metadata(monkeypatch):
+    sys.path.insert(0, str(SPIKE))
+    import run_confirmatory as runner
+
+    protocol = json.loads((SPIKE / "protocol.json").read_text())
+    public = json.loads((SPIKE / "public-split-manifest.json").read_text())
+    approved_sha = "a" * 40
+    tag_sha = "b" * 40
+    correct_message = "\n".join([
+        f"approved_seal_sha={approved_sha}",
+        f"protocol_sha256={hashlib.sha256((SPIKE / 'protocol.json').read_bytes()).hexdigest()}",
+        f"bundle_commitment_sha256={public['withheld_full_test_manifest_sha256']}",
+    ])
+    responses = {
+        "ref/tags/m2b-stage2-v1-consumed": {"object": {"type": "tag", "sha": tag_sha}},
+        "ref/tags/m2b-stage2-v1-approved": {"object": {"type": "tag", "sha": tag_sha}},
+        f"git/tags/{tag_sha}": {
+            "object": {"type": "commit", "sha": approved_sha},
+            "message": correct_message.replace("protocol_sha256=", "protocol_sha256=0"),
+        },
+    }
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setattr(
+        runner, "_gh_json",
+        lambda path: next(value for key, value in responses.items() if key in path),
+    )
+    with pytest.raises(RuntimeError, match="identity does not match"):
+        runner._verify_consumption_record(
+            approved_sha, protocol, public["withheld_full_test_manifest_sha256"]
+        )
+
+
+def test_tensor_semantic_hash_is_exact_and_detects_one_ulp_change():
+    sys.path.insert(0, str(SPIKE))
+    from gnn_spike.model import MinimalGCN
+
+    config = {"hidden_width": 2, "learning_rate": 0.01}
+    model = MinimalGCN(2, config, seed=7)
+    before = model.semantic_hash()
+    model.w1[0, 0] = np.nextafter(model.w1[0, 0], np.inf)
+    assert model.semantic_hash() != before
+
+
 def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
     sys.path.insert(0, str(SPIKE))
     from gnn_spike.experiment import run_confirmatory
@@ -178,7 +225,10 @@ def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
     metrics = json.loads((output / "metrics.json").read_text())
     audit = json.loads((output / "audit.json").read_text())
     assert metrics["scope"] == "single_held_out_confirmatory_run"
-    assert metrics["verdict"] in {"DEMONSTRATED", "NOT_DEMONSTRATED"}
+    assert metrics["gates"]["reproducibility_controls"] is False
+    assert metrics["gates"]["leakage_controls"] is False
+    assert metrics["gates"]["safety_controls"] is False
+    assert metrics["verdict"] == "NOT_DEMONSTRATED"
     assert audit["bundle_commitment_sha256"] == fake_commitment
     assert set(audit["result_hashes"]) == {"metrics.json", "rankings.json"}
     rankings = json.loads((output / "rankings.json").read_text())

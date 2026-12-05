@@ -89,6 +89,8 @@
     ,"require_leakage_controls": true
     ,"require_resource_controls": true
     ,"require_safety_controls": true
+    ,"leakage_control_checks": ["models_frozen_before_secret", "heldout_read_exactly_once"]
+    ,"safety_control_checks": ["preregistration_verified", "consumption_record_verified", "bundle_commitment_verified", "bundle_schema_verified", "bundle_identity_verified"]
   },
   "rankings_output": {
     "candidate_ids": ["gnn", "networkx_baseline"],
