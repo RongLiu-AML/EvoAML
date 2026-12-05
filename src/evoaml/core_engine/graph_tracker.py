@@ -1,5 +1,5 @@
 import networkx as nx
-from src.data_pipeline.graph_builder import HeterogeneousGraphBuilder
+from evoaml.data_pipeline.graph_builder import HeterogeneousGraphBuilder
 
 class GraphTracker:
     """

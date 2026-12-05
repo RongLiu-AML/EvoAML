@@ -1,3 +1,5 @@
+"""Experimental identifier hashing and limited PII masking."""
+
 import os
 import hashlib
 import re

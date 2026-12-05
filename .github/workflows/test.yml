@@ -17,8 +17,54 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install dependencies
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install ".[dev]"
+      - name: Verify installed package
+        run: python -c "import evoaml; print(evoaml.__name__)"
       - name: Compile source
-        run: python -m compileall -q app.py examples src
+        run: python -m compileall -q src app.py examples tests
       - name: Run tests
         run: python -m pytest -q
+      - name: Run workflow smoke test
+        run: python examples/workflow_demo.py
+      - name: Build wheel
+        run: python -m build --wheel
+      - name: Verify wheel in a clean environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          smoke_root=$(mktemp -d)
+          smoke_python="$smoke_root/venv/bin/python"
+          cleanup() {
+            if [[ -n "${server_pid:-}" ]]; then
+              kill "$server_pid" 2>/dev/null || true
+              wait "$server_pid" 2>/dev/null || true
+            fi
+            rm -rf "$smoke_root"
+          }
+          trap cleanup EXIT
+
+          python -m venv "$smoke_root/venv"
+          "$smoke_python" -m pip install dist/*.whl
+          "$smoke_python" -c "import evoaml; print(evoaml.__name__)"
+          "$smoke_python" examples/workflow_demo.py
+
+          "$smoke_python" -m streamlit run app.py \
+            --server.headless true --server.port 8501 \
+            >"$smoke_root/streamlit.log" 2>&1 &
+          server_pid=$!
+          healthy=0
+          for _ in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8501/_stcore/health >/dev/null; then
+              healthy=1
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat "$smoke_root/streamlit.log"
+              exit 1
+            fi
+            sleep 1
+          done
+          if [[ "$healthy" -ne 1 ]]; then
+            cat "$smoke_root/streamlit.log"
+            exit 1
+          fi

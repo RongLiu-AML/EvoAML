@@ -1,3 +1,5 @@
+"""Sliding-window temporal heuristics."""
+
 import numpy as np
 
 class TemporalAnalyzer:

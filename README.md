@@ -34,14 +34,14 @@ or automated filing decision.
 
 ## Quick start
 
-Use an isolated Python environment. The current dependency list is intended for
-prototype evaluation and is not a reproducible production lock file.
+Use an isolated Python environment. `pyproject.toml` is the dependency source
+of truth for prototype evaluation; it is not a reproducible production lock.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install -r requirements.txt
-streamlit run app.py
+python3 -m pip install .
+python3 -m streamlit run app.py
 ```
 
 Run the synthetic workflow example with:
@@ -107,7 +107,7 @@ baseline without claiming analytical or regulatory validation. It includes:
 Install development/test dependencies and run the suite with:
 
 ```bash
-python3 -m pip install -r requirements-dev.txt
+python3 -m pip install ".[dev]"
 python3 -m pytest -q
 ```
 

@@ -1,6 +1,6 @@
 import json
 import os
-from src.data_pipeline.validation import validate_transactions
+from evoaml.data_pipeline.validation import validate_transactions
 
 class MultiSourceIngestor:
     """

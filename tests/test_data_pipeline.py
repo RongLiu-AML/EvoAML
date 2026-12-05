@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from src.data_pipeline.anonymizer import DataAnonymizer
-from src.data_pipeline.graph_builder import HeterogeneousGraphBuilder
-from src.data_pipeline.ingestor import MultiSourceIngestor
+from evoaml.data_pipeline.anonymizer import DataAnonymizer
+from evoaml.data_pipeline.graph_builder import HeterogeneousGraphBuilder
+from evoaml.data_pipeline.ingestor import MultiSourceIngestor
 
 
 TRANSACTIONS = [
@@ -50,7 +50,7 @@ def test_anonymizer_rejects_invalid_environment_salt(salt, monkeypatch):
 
 
 def test_anonymizer_rejects_non_string_environment_salt(monkeypatch):
-    monkeypatch.setattr("src.data_pipeline.anonymizer.os.environ.get", lambda _key: 123)
+    monkeypatch.setattr("evoaml.data_pipeline.anonymizer.os.environ.get", lambda _key: 123)
     with pytest.raises(ValueError, match="explicit anonymization salt"):
         DataAnonymizer()
 

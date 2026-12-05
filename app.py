@@ -1,15 +1,11 @@
 import streamlit as st
-import sys
-import os
 import pandas as pd
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from src.core_engine.graph_tracker import GraphTracker
-from src.core_engine.temporal_pattern import TemporalAnalyzer
-from src.compliance_adapter.bsa_sar_generator import BSASARGenerator
-from src.data_pipeline.graph_builder import HeterogeneousGraphBuilder
-from src.data_pipeline.validation import validate_transactions
+from evoaml.core_engine.graph_tracker import GraphTracker
+from evoaml.core_engine.temporal_pattern import TemporalAnalyzer
+from evoaml.compliance_adapter.bsa_sar_generator import BSASARGenerator
+from evoaml.data_pipeline.graph_builder import HeterogeneousGraphBuilder
+from evoaml.data_pipeline.validation import validate_transactions
 
 st.set_page_config(page_title="EvoAML Dashboard", layout="wide")
 
