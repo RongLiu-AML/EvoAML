@@ -174,7 +174,7 @@ def run_experiment(protocol, manifest, evaluation_split="validation", fitted=Non
     rankings = []
     tensor_hashes = []
     for seed, model in fitted["models"]:
-        tensor_hashes.append(model.semantic_hash())
+        tensor_hashes.append({"seed": seed, "semantic_hash": model.semantic_hash()})
         for sample in evaluation_samples:
             scenario_id = sample["entry"]["scenario_id"]
             scores = model.predict(sample)

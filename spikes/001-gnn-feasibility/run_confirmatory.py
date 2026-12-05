@@ -133,7 +133,7 @@ def _write_results(output, approved_sha, bundle_commitment, protocol, results, s
         "bundle_commitment_sha256": bundle_commitment,
         "consumption_ref": "refs/tags/m2b-stage2-v1-consumed",
         "implementation_commit": protocol["implementation_commit"],
-        "model_tensor_semantic_hashes": tensor_hashes,
+        "model_tensor_semantic_hashes": [item["semantic_hash"] for item in tensor_hashes],
         "protocol_version": protocol["protocol_version"],
         "result_hashes": {
             "metrics.json": sha256_file(output / "metrics.json"),
