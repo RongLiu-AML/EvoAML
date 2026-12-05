@@ -76,6 +76,25 @@ def _decode_bundle(encoded, expected_commitment):
     return bundle
 
 
+def _write_results(output, approved_sha, bundle_commitment, protocol, results):
+    """Write the same review-only artifact set for protected and fake-fixture runs."""
+    metrics, rankings, tensor_hashes, graph_hashes = results
+    output.mkdir(parents=False, exist_ok=False)
+    write_canonical(output / "metrics.json", metrics)
+    write_canonical(output / "rankings.json", rankings)
+    write_canonical(output / "audit.json", {
+        "approved_seal_sha": approved_sha,
+        "bundle_commitment_sha256": bundle_commitment,
+        "graph_hashes": dict(sorted(graph_hashes.items())),
+        "model_tensor_semantic_hashes": tensor_hashes,
+        "protocol_version": protocol["protocol_version"],
+        "result_hashes": {
+            "metrics.json": sha256_file(output / "metrics.json"),
+            "rankings.json": sha256_file(output / "rankings.json"),
+        },
+    })
+
+
 def main():
     if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
         raise RuntimeError("confirmatory runner is restricted to manual protected workflow dispatch")
@@ -97,22 +116,15 @@ def main():
 
     protocol = json.loads((ROOT / "protocol.json").read_text())
     manifest = {"train": public["train"], "validation": public["validation"], "test_public": public["test_public"], "test": bundle["test"]}
-    metrics, rankings, tensor_hashes, graph_hashes = run_confirmatory(protocol, manifest)
+    results = run_confirmatory(protocol, manifest)
     output = Path(os.environ.get("GITHUB_WORKSPACE", ROOT)) / "m2b-confirmatory-result"
-    output.mkdir(parents=False, exist_ok=False)
-    write_canonical(output / "metrics.json", metrics)
-    write_canonical(output / "rankings.json", rankings)
-    write_canonical(output / "audit.json", {
-        "approved_seal_sha": approved_sha,
-        "bundle_commitment_sha256": public["withheld_full_test_manifest_sha256"],
-        "graph_hashes": dict(sorted(graph_hashes.items())),
-        "model_tensor_semantic_hashes": tensor_hashes,
-        "protocol_version": protocol["protocol_version"],
-        "result_hashes": {
-            "metrics.json": sha256_file(output / "metrics.json"),
-            "rankings.json": sha256_file(output / "rankings.json"),
-        },
-    })
+    _write_results(
+        output,
+        approved_sha,
+        public["withheld_full_test_manifest_sha256"],
+        protocol,
+        results,
+    )
     print(json.dumps({"result": "confirmatory artifacts created; independent review required", "audit_sha256": sha256_file(output / "audit.json")}, sort_keys=True))
 
 

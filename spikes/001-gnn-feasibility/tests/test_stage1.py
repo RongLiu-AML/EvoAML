@@ -60,6 +60,45 @@ def test_confirmatory_fake_bundle_commitment_and_schema_fail_closed():
         _decode_bundle(base64.b64encode(malformed).decode(), hashlib.sha256(malformed).hexdigest())
 
 
+def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
+    sys.path.insert(0, str(SPIKE))
+    from gnn_spike.experiment import run_confirmatory
+    from run_confirmatory import _write_results
+
+    protocol = json.loads((SPIKE / "protocol.json").read_text())
+    public = json.loads((SPIKE / "public-split-manifest.json").read_text())
+    fake_test = [
+        {
+            "scenario_id": item["scenario_id"],
+            "scenario_family": item["scenario_family"],
+            "seed": 900_000 + index,
+        }
+        for index, item in enumerate(public["test_public"])
+    ]
+    manifest = {
+        "train": public["train"],
+        "validation": public["validation"],
+        "test_public": public["test_public"],
+        "test": fake_test,
+    }
+    output = tmp_path / "fake-confirmatory-result"
+    fake_commitment = hashlib.sha256(b"fake fixture; never custodian material").hexdigest()
+    _write_results(
+        output,
+        "f" * 40,
+        fake_commitment,
+        protocol,
+        run_confirmatory(protocol, manifest),
+    )
+
+    metrics = json.loads((output / "metrics.json").read_text())
+    audit = json.loads((output / "audit.json").read_text())
+    assert metrics["scope"] == "single_held_out_confirmatory_run"
+    assert metrics["verdict"] == "CONFIRMATORY_RESULT_REQUIRES_INDEPENDENT_REVIEW"
+    assert audit["bundle_commitment_sha256"] == fake_commitment
+    assert set(audit["result_hashes"]) == {"metrics.json", "rankings.json"}
+
+
 def test_confirmatory_rerun_fails_before_secret_access(monkeypatch):
     environment = os.environ.copy()
     environment.update({"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_RUN_ATTEMPT": "2"})
