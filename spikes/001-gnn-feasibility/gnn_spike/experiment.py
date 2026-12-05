@@ -131,7 +131,25 @@ def fit_frozen_models(protocol, manifest):
         "validation_samples": samples["validation"],
         "graph_hashes": graph_hashes,
         "selection_split": "validation",
+        "safety_evidence": {
+            "graph_input_validation_verified": all(
+                len(samples[split]) == len(manifest[split]) for split in ("train", "validation")
+            ),
+            "split_and_graph_uniqueness_verified": (
+                len(graph_hashes) == len(manifest["train"]) + len(manifest["validation"])
+            ),
+        },
     }
+
+
+def _strict_safety_evidence(required, evidence):
+    """Normalize evidence without accepting missing, truthy, or extra claims."""
+    normalized = {name: evidence.get(name) is True for name in required}
+    return normalized, set(evidence) == set(required) and all(normalized.values())
+
+
+def _confirmatory_verdict(gates):
+    return "DEMONSTRATED" if gates and all(gates.values()) else "NOT_DEMONSTRATED"
 
 
 def run_experiment(protocol, manifest, evaluation_split="validation", fitted=None, started=None, controls=None):
@@ -249,22 +267,40 @@ def run_experiment(protocol, manifest, evaluation_split="validation", fitted=Non
         required_safety = set(gates["safety_control_checks"])
         safety_checks = {name: False for name in required_safety}
         safety_checks.update((controls or {}).get("safety", {}))
+        safety_checks.update(fitted.get("safety_evidence", {}))
+        all_primary_values = [
+            value[key]
+            for scenario in per_scenario.values()
+            for value in scenario["seeds"]
+            for key in ("pr_auc", "recall_at_k", "baseline_pr_auc", "baseline_recall_at_k")
+        ]
+        aggregate_values = [
+            summary[key]
+            for summary in (scenario["summary"] for scenario in per_scenario.values())
+            for key in ("mean_pr_auc", "mean_recall_at_k", "baseline_pr_auc", "baseline_recall_at_k", "paired_pr_auc_difference", "paired_recall_at_k_difference")
+        ]
+        bootstrap_values = [
+            metrics["paired_bootstrap"][metric][key]
+            for metric in ("pr_auc", "recall_at_k")
+            for key in ("mean", "ci_low", "ci_high")
+        ]
+        model_values = [value for _seed, model in fitted["models"] for state in model.state() for value in state.ravel()]
         safety_checks.update({
-            "graph_input_validation_verified": True,
-            "split_and_graph_uniqueness_verified": True,
-            "primary_metrics_defined": bool(pr_differences) and bool(recall_differences),
+            "primary_metrics_defined": (
+                len(per_scenario) == len(evaluation_samples)
+                and all(len(scenario["seeds"]) == len(fitted["models"]) for scenario in per_scenario.values())
+                and bool(all_primary_values) and bool(aggregate_values) and bool(bootstrap_values)
+                and all(value is not None for value in all_primary_values + aggregate_values + bootstrap_values)
+            ),
             "finite_training_and_outputs_verified": (
-                all(np.isfinite(value) for value in pr_differences.values())
-                and all(np.isfinite(value) for value in recall_differences.values())
+                all(np.isfinite(value) for value in model_values)
+                and all(np.isfinite(value) for value in all_primary_values + aggregate_values + bootstrap_values)
                 and all(np.isfinite(item["score"]) for ranking in rankings for item in ranking["ranked_entities"])
             ),
             "resource_ceiling_verified": resource_controls_passed,
-            "human_review_disclaimer_present": (
-                DISCLAIMER == protocol["safety_contract"]["required_disclaimer"]
-            ),
-            "no_operational_aml_action": not protocol["safety_contract"]["operational_aml_actions_enabled"],
+            "human_review_disclaimer_present": metrics["disclaimer"] == DISCLAIMER,
         })
-        safety_passed = set(safety_checks) == required_safety and all(safety_checks.values())
+        safety_checks, safety_passed = _strict_safety_evidence(required_safety, safety_checks)
         metrics["safety_checks"] = safety_checks
         metrics["gates"] = {
             "mean_pr_auc_improvement": pr_gate["mean"] >= gates["mean_pr_auc_improvement_minimum"],
@@ -278,7 +314,7 @@ def run_experiment(protocol, manifest, evaluation_split="validation", fitted=Non
             "safety_controls": gates["require_safety_controls"] and safety_passed,
         }
         passed = passed and all(metrics["gates"].values())
-        metrics["verdict"] = "DEMONSTRATED" if passed else "NOT_DEMONSTRATED"
+        metrics["verdict"] = _confirmatory_verdict(metrics["gates"])
     return _round(metrics), _round({"artifact_version": f"m2b-{evaluation_split}-rankings-v1", "disclaimer": DISCLAIMER, "rankings": rankings}), tensor_hashes, graph_hashes
 
 

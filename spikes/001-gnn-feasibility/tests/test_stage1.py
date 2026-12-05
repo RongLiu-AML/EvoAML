@@ -291,6 +291,46 @@ def test_tensor_semantic_hash_is_exact_and_detects_one_ulp_change():
     assert model.semantic_hash() != before
 
 
+@pytest.mark.parametrize("condition", [
+    "graph_input_validation_verified",
+    "split_and_graph_uniqueness_verified",
+    "primary_metrics_defined",
+    "finite_training_and_outputs_verified",
+    "resource_ceiling_verified",
+    "human_review_disclaimer_present",
+    "no_operational_aml_action",
+])
+@pytest.mark.parametrize("failure", ["missing", "false", "non_boolean"])
+def test_each_runtime_safety_condition_fails_closed(condition, failure):
+    sys.path.insert(0, str(SPIKE))
+    from gnn_spike.experiment import _confirmatory_verdict, _strict_safety_evidence
+
+    required = set(json.loads((SPIKE / "protocol.json").read_text())["feasibility_gates"]["safety_control_checks"])
+    evidence = {name: True for name in required}
+    if failure == "missing":
+        evidence.pop(condition)
+    elif failure == "false":
+        evidence[condition] = False
+    else:
+        evidence[condition] = "true"
+    normalized, passed = _strict_safety_evidence(required, evidence)
+    assert passed is False
+    assert normalized[condition] is False
+    assert _confirmatory_verdict({"safety_controls": passed}) == "NOT_DEMONSTRATED"
+
+
+def test_operational_aml_reference_is_rejected(monkeypatch, tmp_path):
+    sys.path.insert(0, str(SPIKE))
+    import run_confirmatory as runner
+
+    unsafe = tmp_path / "unsafe.py"
+    unsafe.write_text("BSASARGenerator()")
+    original_glob = Path.glob
+    monkeypatch.setattr(Path, "glob", lambda self, pattern: [unsafe] if self == runner.ROOT / "gnn_spike" else original_glob(self, pattern))
+    with pytest.raises(RuntimeError, match="operational AML action"):
+        runner._verify_no_operational_actions()
+
+
 def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
     sys.path.insert(0, str(SPIKE))
     from gnn_spike.experiment import run_confirmatory

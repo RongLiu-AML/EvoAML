@@ -92,10 +92,6 @@
     ,"leakage_control_checks": ["models_frozen_before_secret", "heldout_read_exactly_once"]
     ,"safety_control_checks": ["preregistration_verified", "consumption_record_verified", "bundle_commitment_verified", "bundle_schema_verified", "bundle_identity_verified", "graph_input_validation_verified", "split_and_graph_uniqueness_verified", "primary_metrics_defined", "finite_training_and_outputs_verified", "resource_ceiling_verified", "human_review_disclaimer_present", "no_operational_aml_action"]
   },
-  "safety_contract": {
-    "required_disclaimer": "synthetic feasibility only — authorized human review required",
-    "operational_aml_actions_enabled": false
-  },
   "rankings_output": {
     "candidate_ids": ["gnn", "networkx_baseline"],
     "score_fields": ["mean_pr_auc", "mean_recall_at_k"],

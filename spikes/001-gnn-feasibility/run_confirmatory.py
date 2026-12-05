@@ -126,6 +126,24 @@ def _verify_bundle_identity(bundle, public):
         raise RuntimeError("custodian test manifest does not match the frozen public manifest")
 
 
+def _verify_no_operational_actions():
+    """Fail if the confirmatory execution modules reference operational AML surfaces."""
+    forbidden = (
+        "BSA" + "SARGenerator", "compliance" + "_adapter", "dash" + "board",
+        "SAR " + "generation", "account " + "action",
+    )
+    execution_files = [ROOT / "run_confirmatory.py", *sorted((ROOT / "gnn_spike").glob("*.py"))]
+    violations = {
+        path.name: token
+        for path in execution_files
+        for token in forbidden
+        if token in path.read_text()
+    }
+    if violations:
+        raise RuntimeError(f"confirmatory path references operational AML action: {violations}")
+    return True
+
+
 def _write_results(output, approved_sha, bundle_commitment, protocol, results, started=None, consumption_tag_sha="fixture"):
     """Write the same review-only artifact set for protected and fake-fixture runs."""
     metrics, _rankings, tensor_hashes, graph_hashes = results
@@ -234,6 +252,8 @@ def main():
     completed_checks.update({"bundle_commitment_verified", "bundle_schema_verified"})
     _verify_bundle_identity(bundle, public)
     completed_checks.add("bundle_identity_verified")
+    if _verify_no_operational_actions():
+        completed_checks.add("no_operational_aml_action")
     phase = "heldout_verified"
 
     manifest = {"train": public["train"], "validation": public["validation"], "test_public": public["test_public"], "test": bundle["test"]}
