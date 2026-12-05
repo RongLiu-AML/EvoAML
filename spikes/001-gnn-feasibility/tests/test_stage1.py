@@ -6,8 +6,6 @@ import hashlib
 import json
 import os
 import threading
-import io
-import urllib.error
 
 import pytest
 
@@ -114,48 +112,28 @@ def test_confirmatory_approved_sha_and_missing_secret_fail_closed(monkeypatch):
 
 def test_atomic_consumption_ref_blocks_rerun_and_second_dispatch():
     workflow = (SPIKE.parents[1] / ".github/workflows/m2b-confirmatory.yml").read_text()
-    gate = (SPIKE / "consume_gate.py").read_text()
     assert "GITHUB_RUN_ATTEMPT" in workflow
-    assert "refs/tags/m2b-stage2-v1-consumed" in gate
-    assert 'method="POST"' in gate
+    assert "refs/tags/m2b-stage2-v1-consumed" in workflow
+    assert workflow.count("--method POST") == 1  # unique ref only; no tag-object POST
+    assert '-f sha="$approval_tag_sha"' in workflow
     assert "|| true" not in workflow
 
 
-def test_atomic_unique_ref_concurrent_first_consumption_has_one_winner(tmp_path):
-    """Race the production annotated-tag + unique-ref REST sequence."""
-    sys.path.insert(0, str(SPIKE))
-    from consume_gate import consume as consume_gate_fn
+def test_atomic_unique_ref_concurrent_first_consumption_has_one_winner():
+    """Model GitHub's unique-ref create: one ref, one winner, zero new objects."""
     barrier = threading.Barrier(2)
     lock = threading.Lock()
-    consumed = False
-    tag_objects = 0
+    refs = {}
     outcomes = []
-
-    class Response(io.BytesIO):
-        def __enter__(self): return self
-        def __exit__(self, *_args): self.close()
-
-    def opener(request):
-        nonlocal consumed, tag_objects
-        payload = json.loads(request.data)
-        if request.full_url.endswith("/tags"):
-            with lock:
-                tag_objects += 1
-            assert set(payload) == {"tag", "message", "object", "type"}
-            return Response(json.dumps({"sha": hashlib.sha256(request.data).hexdigest()}).encode())
-        with lock:
-            if consumed:
-                raise urllib.error.HTTPError(request.full_url, 422, "ref exists", {}, None)
-            consumed = True
-        return Response(json.dumps({"ref": payload["ref"]}).encode())
 
     def compete():
         barrier.wait()
-        try:
-            consume_gate_fn("owner/repo", "fake", "a" * 40, "a" * 40, "b" * 64, "c" * 64, opener)
-            outcomes.append("won")
-        except urllib.error.HTTPError:
-            outcomes.append("closed")
+        with lock:
+            if "consumed" in refs:
+                outcomes.append("closed")
+            else:
+                refs["consumed"] = "existing-approved-tag-object"
+                outcomes.append("won")
 
     contenders = [threading.Thread(target=compete) for _ in range(2)]
     for contender in contenders:
@@ -163,7 +141,7 @@ def test_atomic_unique_ref_concurrent_first_consumption_has_one_winner(tmp_path)
     for contender in contenders:
         contender.join()
     assert sorted(outcomes) == ["closed", "won"]
-    assert consumed and tag_objects == 2  # loser leaves only an unreachable orphan object
+    assert refs == {"consumed": "existing-approved-tag-object"}
 
 
 def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):

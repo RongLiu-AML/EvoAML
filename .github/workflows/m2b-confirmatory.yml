@@ -28,10 +28,8 @@ jobs:
           protocol_hash="$(sed -n 's/^protocol_sha256=//p' <<<"$message")"
           commitment="$(sed -n 's/^bundle_commitment_sha256=//p' <<<"$message")"
           test -n "$protocol_hash"; test -n "$commitment"
-          gh api "repos/${GITHUB_REPOSITORY}/contents/spikes/001-gnn-feasibility/consume_gate.py?ref=${approved_sha}" \
-            --jq .content | base64 -d > /tmp/m2b-consume-gate.py
-          APPROVED_SEAL_SHA="$approved_sha" PROTOCOL_SHA256="$protocol_hash" \
-            BUNDLE_COMMITMENT_SHA256="$commitment" python /tmp/m2b-consume-gate.py
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref=refs/tags/m2b-stage2-v1-consumed -f sha="$approval_tag_sha"
 
   confirmatory:
     needs: consume-gate

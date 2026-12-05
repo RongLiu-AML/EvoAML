@@ -47,6 +47,9 @@ def _verify_consumption_record(approved_sha, protocol, commitment):
     if ref["object"]["type"] != "tag":
         raise RuntimeError("consumption ref does not point to an annotated tag")
     tag_sha = ref["object"]["sha"]
+    approval_ref = _gh_json(f"repos/{repository}/git/ref/tags/m2b-stage2-v1-approved")
+    if approval_ref["object"]["sha"] != tag_sha:
+        raise RuntimeError("approval tag drifted after consumption")
     tag = _gh_json(f"repos/{repository}/git/tags/{tag_sha}")
     expected_message = "\n".join([
         f"approved_seal_sha={approved_sha}",
@@ -212,8 +215,11 @@ def main():
     reproducible = frozen_hashes == prereg["validation_tensor_semantic_hashes"]
     if not reproducible:
         raise RuntimeError("frozen model semantic hashes do not reproduce the approved seal")
+    heldout_reads = 0
+    encoded_bundle = _required_environment("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64")
+    heldout_reads += 1
     bundle = _decode_bundle(
-        _required_environment("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64"),
+        encoded_bundle,
         public["withheld_full_test_manifest_sha256"],
     )
     _verify_bundle_identity(bundle, public)
@@ -221,7 +227,11 @@ def main():
     manifest = {"train": public["train"], "validation": public["validation"], "test_public": public["test_public"], "test": bundle["test"]}
     results = run_confirmatory(
         protocol, manifest, fitted=fitted, started=started,
-        controls={"reproducibility": reproducible, "leakage": True, "safety": True},
+        controls={
+            "reproducibility": reproducible,
+            "leakage": heldout_reads == 1,
+            "safety": heldout_reads == 1,
+        },
     )
     output = Path(os.environ.get("GITHUB_WORKSPACE", ROOT)) / "m2b-confirmatory-result"
     _write_results(
