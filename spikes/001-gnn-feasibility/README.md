@@ -54,6 +54,11 @@ python spikes/001-gnn-feasibility/verify_sealed_replay.py
 python -m pytest -q spikes/001-gnn-feasibility/tests
 ```
 
+The sealed replay uses `replay-requirements.txt` with exact versions and wheel
+hashes. It includes SciPy because NetworkX PageRank dispatches to SciPy; an
+environment without SciPy silently exercises the baseline's exception fallback
+and is not an admissible replay environment.
+
 The public manifest contains only the independent custodian's opaque SHA-256
 commitment. Held-out seeds, graphs, and truth remain inaccessible until this
 specific preregistration commit receives independent approval.

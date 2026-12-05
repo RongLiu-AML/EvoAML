@@ -23,7 +23,10 @@ def load_json(path):
 
 
 def implementation_hashes():
-    paths = sorted((ROOT / "gnn_spike").glob("*.py")) + [ROOT / "run_validation.py", ROOT / "compare_replays.py"]
+    paths = sorted((ROOT / "gnn_spike").glob("*.py")) + [
+        ROOT / "run_validation.py", ROOT / "compare_replays.py",
+        ROOT / "replay-requirements.txt",
+    ]
     return {str(path.relative_to(ROOT)): sha256_file(path) for path in paths}
 
 
@@ -61,6 +64,7 @@ def main():
             "python": platform.python_version(),
             "numpy": importlib.metadata.version("numpy"),
             "networkx": importlib.metadata.version("networkx"),
+            "scipy": importlib.metadata.version("scipy"),
         },
         "validation_tensor_semantic_hashes": tensor_hashes,
         "validation_graph_hashes": dict(sorted(graph_hashes.items())),
