@@ -130,6 +130,7 @@ def fit_frozen_models(protocol, manifest):
         "std": std,
         "validation_samples": samples["validation"],
         "graph_hashes": graph_hashes,
+        "selection_split": "validation",
     }
 
 
@@ -222,6 +223,7 @@ def run_experiment(protocol, manifest, evaluation_split="validation", fitted=Non
     except ImportError:
         pass
     enforce_resource_limits(started, peak_memory_mib, protocol["resources"])
+    resource_controls_passed = True
     metrics = {
         "artifact_version": f"m2b-{evaluation_split}-replay-v1",
         "scope": "train_validation_only" if evaluation_split == "validation" else "single_held_out_confirmatory_run",
@@ -250,10 +252,21 @@ def run_experiment(protocol, manifest, evaluation_split="validation", fitted=Non
             "mean_recall_at_k_improvement": recall_gate["mean"] >= gates["mean_recall_at_k_improvement_minimum"],
             "recall_at_k_ci_lower": recall_gate["ci_low"] >= gates["recall_at_k_ci_lower_minimum"],
             "all_motif_families_defined": set(families.values()) == set(protocol["generator"]["motif_families"]),
-            "reproducibility_controls": True,
-            "leakage_controls": True,
-            "resource_controls": True,
-            "safety_controls": True,
+            "reproducibility_controls": (
+                gates["require_reproducibility_controls"]
+                and len(tensor_hashes) == len(protocol["model"]["training_seeds"])
+                and len({item["semantic_hash"] for item in tensor_hashes}) == len(tensor_hashes)
+            ),
+            "leakage_controls": (
+                gates["require_leakage_controls"] and fitted.get("selection_split") == "validation"
+            ),
+            "resource_controls": gates["require_resource_controls"] and resource_controls_passed,
+            "safety_controls": (
+                gates["require_safety_controls"]
+                and evaluation_split == "test"
+                and all(np.isfinite(value) for value in pr_differences.values())
+                and all(np.isfinite(value) for value in recall_differences.values())
+            ),
         }
         passed = passed and all(metrics["gates"].values())
         metrics["verdict"] = "DEMONSTRATED" if passed else "NOT_DEMONSTRATED"
@@ -264,5 +277,5 @@ def run_validation(protocol, manifest):
     return run_experiment(protocol, manifest, "validation")
 
 
-def run_confirmatory(protocol, manifest, fitted=None):
-    return run_experiment(protocol, manifest, "test", fitted=fitted)
+def run_confirmatory(protocol, manifest, fitted=None, started=None):
+    return run_experiment(protocol, manifest, "test", fitted=fitted, started=started)

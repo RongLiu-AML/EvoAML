@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 import threading
+import io
+import urllib.error
 
 import pytest
 
@@ -45,12 +47,8 @@ def test_confirmatory_workflow_has_no_runtime_configuration_inputs():
     assert "M2B_APPROVED_SEAL_SHA" in workflow
     assert "M2B_STAGE1_V1_HELDOUT_MANIFEST_B64" in workflow
     assert "--require-hashes" in workflow
-    assert 'test "$GITHUB_RUN_ATTEMPT" -eq 1' in workflow
-    assert 'gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs"' in workflow
-    assert 'ref="refs/tags/m2b-stage2-v1-consumed"' in workflow
-    assert 'approved_seal_sha=${GITHUB_SHA}' in workflow
-    assert "protocol_sha256=${protocol_hash}" in workflow
-    assert "bundle_commitment_sha256=${commitment}" in workflow
+    assert "consume_gate.py" in workflow
+    assert "APPROVED_SEAL_SHA: ${{ vars.M2B_APPROVED_SEAL_SHA }}" in workflow
     gate_job = workflow.split("  consume-gate:", 1)[1].split("  confirmatory:", 1)[0]
     confirmatory_job = workflow.split("  confirmatory:", 1)[1]
     assert "environment:" not in gate_job
@@ -117,36 +115,52 @@ def test_confirmatory_approved_sha_and_missing_secret_fail_closed(monkeypatch):
 
 def test_atomic_consumption_ref_blocks_rerun_and_second_dispatch():
     workflow = (SPIKE.parents[1] / ".github/workflows/m2b-confirmatory.yml").read_text()
-    assert 'test "$GITHUB_RUN_ATTEMPT" -eq 1' in workflow
-    assert workflow.count("refs/tags/m2b-stage2-v1-consumed") == 1
-    assert "--method POST" in workflow
+    gate = (SPIKE / "consume_gate.py").read_text()
+    assert "GITHUB_RUN_ATTEMPT" in gate
+    assert "refs/tags/m2b-stage2-v1-consumed" in gate
+    assert 'method="POST"' in gate
     assert "|| true" not in workflow
 
 
 def test_atomic_unique_ref_concurrent_first_consumption_has_one_winner(tmp_path):
-    """Exercise the same create-only Git ref primitive without touching Stage 2."""
-    repository = tmp_path / "ledger.git"
-    subprocess.run(["git", "init", "--bare", str(repository)], check=True, capture_output=True)
-    object_id = subprocess.check_output(
-        ["git", "--git-dir", str(repository), "hash-object", "-w", "--stdin"],
-        input=b"fake fixture only",
-    ).decode().strip()
+    """Race the production annotated-tag + unique-ref REST sequence."""
+    sys.path.insert(0, str(SPIKE))
+    from consume_gate import consume as consume_gate_fn
     barrier = threading.Barrier(2)
+    lock = threading.Lock()
+    consumed = False
     outcomes = []
 
-    def consume():
-        barrier.wait()
-        outcomes.append(subprocess.run([
-            "git", "--git-dir", str(repository), "update-ref",
-            "refs/tags/m2b-stage2-v1-consumed", object_id, "0" * 40,
-        ]).returncode)
+    class Response(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *_args): self.close()
 
-    contenders = [threading.Thread(target=consume) for _ in range(2)]
+    def opener(request):
+        nonlocal consumed
+        payload = json.loads(request.data)
+        if request.full_url.endswith("/tags"):
+            assert set(payload) == {"tag", "message", "object", "type"}
+            return Response(json.dumps({"sha": hashlib.sha256(request.data).hexdigest()}).encode())
+        with lock:
+            if consumed:
+                raise urllib.error.HTTPError(request.full_url, 422, "ref exists", {}, None)
+            consumed = True
+        return Response(json.dumps({"ref": payload["ref"]}).encode())
+
+    def compete():
+        barrier.wait()
+        try:
+            consume_gate_fn("owner/repo", "fake", "a" * 40, "a" * 40, opener)
+            outcomes.append("won")
+        except urllib.error.HTTPError:
+            outcomes.append("closed")
+
+    contenders = [threading.Thread(target=compete) for _ in range(2)]
     for contender in contenders:
         contender.start()
     for contender in contenders:
         contender.join()
-    assert sorted(outcomes) == [0, 128]
+    assert sorted(outcomes) == ["closed", "won"]
 
 
 def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
@@ -227,3 +241,31 @@ def test_confirmatory_rerun_fails_before_secret_access(monkeypatch):
     )
     assert result.returncode != 0
     assert "rerun would reuse a consumed held-out bundle" in result.stderr
+
+
+def test_confirmatory_main_fake_path_executes_runner_call(monkeypatch, tmp_path):
+    sys.path.insert(0, str(SPIKE))
+    import run_confirmatory as runner
+
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setenv("GITHUB_WORKSPACE", str(tmp_path))
+    monkeypatch.setenv("M2B_APPROVED_SEAL_SHA", "a" * 40)
+    monkeypatch.setenv("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64", "fake")
+    monkeypatch.setattr(runner, "_verify_preregistration", lambda _sha: None)
+    monkeypatch.setattr(runner, "_verify_consumption_record", lambda *_args: "b" * 40)
+    monkeypatch.setattr(runner, "fit_frozen_models", lambda *_args: {"frozen": True})
+    public = json.loads((SPIKE / "public-split-manifest.json").read_text())
+    fake_bundle = {"protocol_version": public["protocol_version"], "test": [
+        {**item, "seed": 900_000 + index}
+        for index, item in enumerate(public["test_public"])
+    ]}
+    monkeypatch.setattr(runner, "_decode_bundle", lambda *_args: fake_bundle)
+    captured = {}
+    monkeypatch.setattr(runner, "run_confirmatory", lambda protocol, manifest, fitted, started: (protocol, manifest, fitted, started))
+    monkeypatch.setattr(runner, "_write_results", lambda *args: captured.setdefault("args", args))
+    monkeypatch.setattr(runner, "sha256_file", lambda _path: "c" * 64)
+    runner.main()
+    assert captured["args"][4][2] == {"frozen": True}
+    assert captured["args"][-1] == "b" * 40

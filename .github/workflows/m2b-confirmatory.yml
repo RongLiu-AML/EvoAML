@@ -19,19 +19,10 @@ jobs:
       - name: Atomically consume the Stage 2 bundle
         env:
           GH_TOKEN: ${{ github.token }}
+          APPROVED_SEAL_SHA: ${{ vars.M2B_APPROVED_SEAL_SHA }}
         run: |
           set -euo pipefail
-          test "$GITHUB_RUN_ATTEMPT" -eq 1
-          protocol_hash="$(sha256sum spikes/001-gnn-feasibility/protocol.json | cut -d' ' -f1)"
-          commitment="$(python -c 'import json; print(json.load(open("spikes/001-gnn-feasibility/public-split-manifest.json"))["withheld_full_test_manifest_sha256"])')"
-          tag_sha="$(gh api --method POST "repos/${GITHUB_REPOSITORY}/git/tags" \
-            -f tag="m2b-stage2-v1-consumed" \
-            -f message="approved_seal_sha=${GITHUB_SHA}\nprotocol_sha256=${protocol_hash}\nbundle_commitment_sha256=${commitment}" \
-            -f object="$GITHUB_SHA" -f type="commit" \
-            --jq .sha)"
-          gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
-            -f ref="refs/tags/m2b-stage2-v1-consumed" \
-            -f sha="$tag_sha"
+          python spikes/001-gnn-feasibility/consume_gate.py
 
   confirmatory:
     needs: consume-gate

@@ -37,6 +37,31 @@ def _head():
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 
 
+def _gh_json(path):
+    return json.loads(subprocess.check_output(["gh", "api", path], text=True))
+
+
+def _verify_consumption_record(approved_sha, protocol, commitment):
+    repository = _required_environment("GITHUB_REPOSITORY")
+    ref = _gh_json(f"repos/{repository}/git/ref/tags/m2b-stage2-v1-consumed")
+    if ref["object"]["type"] != "tag":
+        raise RuntimeError("consumption ref does not point to an annotated tag")
+    tag_sha = ref["object"]["sha"]
+    tag = _gh_json(f"repos/{repository}/git/tags/{tag_sha}")
+    expected_message = "\n".join([
+        f"approved_seal_sha={approved_sha}",
+        f"protocol_sha256={hashlib.sha256((ROOT / 'protocol.json').read_bytes()).hexdigest()}",
+        f"bundle_commitment_sha256={commitment}",
+    ])
+    if (
+        tag["object"].get("sha") != approved_sha
+        or tag["object"].get("type") != "commit"
+        or tag["message"].strip() != expected_message
+    ):
+        raise RuntimeError("consumption tag identity does not match the approved run")
+    return tag_sha
+
+
 def _verify_preregistration(approved_sha):
     if _head() != approved_sha:
         raise RuntimeError("checked-out commit is not the independently approved seal")
@@ -98,7 +123,7 @@ def _verify_bundle_identity(bundle, public):
         raise RuntimeError("custodian test manifest does not match the frozen public manifest")
 
 
-def _write_results(output, approved_sha, bundle_commitment, protocol, results, started=None):
+def _write_results(output, approved_sha, bundle_commitment, protocol, results, started=None, consumption_tag_sha="fixture"):
     """Write the same review-only artifact set for protected and fake-fixture runs."""
     metrics, _rankings, tensor_hashes, graph_hashes = results
     output.mkdir(parents=False, exist_ok=False)
@@ -132,6 +157,7 @@ def _write_results(output, approved_sha, bundle_commitment, protocol, results, s
         "approved_seal_sha": approved_sha,
         "bundle_commitment_sha256": bundle_commitment,
         "consumption_ref": "refs/tags/m2b-stage2-v1-consumed",
+        "consumption_tag_sha": consumption_tag_sha,
         "implementation_commit": protocol["implementation_commit"],
         "model_tensor_semantic_hashes": [item["semantic_hash"] for item in tensor_hashes],
         "protocol_version": protocol["protocol_version"],
@@ -173,6 +199,9 @@ def main():
     _verify_preregistration(approved_sha)
     public = json.loads((ROOT / "public-split-manifest.json").read_text())
     protocol = json.loads((ROOT / "protocol.json").read_text())
+    consumption_tag_sha = _verify_consumption_record(
+        approved_sha, protocol, public["withheld_full_test_manifest_sha256"]
+    )
     # Freeze all trained states and early-stopping choices before secret access.
     fitted = fit_frozen_models(protocol, public)
     bundle = _decode_bundle(
@@ -191,6 +220,7 @@ def main():
         protocol,
         results,
         started,
+        consumption_tag_sha,
     )
     print(json.dumps({"result": "confirmatory artifacts created; independent review required", "audit_sha256": sha256_file(output / "audit.json")}, sort_keys=True))
 
