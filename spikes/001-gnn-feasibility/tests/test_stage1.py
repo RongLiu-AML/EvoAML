@@ -48,6 +48,14 @@ def test_confirmatory_workflow_has_no_runtime_configuration_inputs():
     assert 'gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs"' in workflow
     assert 'ref="refs/tags/m2b-stage2-v1-consumed"' in workflow
     assert workflow.index("Atomically consume the Stage 2 bundle") < workflow.index("actions/checkout")
+    gate_job = workflow.split("  consume-gate:", 1)[1].split("  confirmatory:", 1)[0]
+    confirmatory_job = workflow.split("  confirmatory:", 1)[1]
+    assert "environment:" not in gate_job
+    assert "M2B_STAGE1_V1_HELDOUT_MANIFEST_B64" not in gate_job
+    assert "secrets." not in gate_job
+    assert "needs: consume-gate" in confirmatory_job
+    assert "environment: m2b-stage1-v1-confirmatory" in confirmatory_job
+    assert "M2B_STAGE1_V1_HELDOUT_MANIFEST_B64" in confirmatory_job
     assert "m2b-confirmatory-result/rankings.json" not in workflow
 
 

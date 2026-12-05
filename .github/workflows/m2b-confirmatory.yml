@@ -7,24 +7,29 @@ concurrency:
   group: m2b-stage1-v1-confirmatory
   cancel-in-progress: false
 
-permissions:
-  contents: write
-
 jobs:
-  confirmatory:
-    environment: m2b-stage1-v1-confirmatory
+  consume-gate:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - name: Atomically consume the Stage 2 bundle
         env:
           GH_TOKEN: ${{ github.token }}
-          M2B_APPROVED_SEAL_SHA: ${{ secrets.M2B_APPROVED_SEAL_SHA }}
         run: |
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" -eq 1
           gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
             -f ref="refs/tags/m2b-stage2-v1-consumed" \
-            -f sha="$M2B_APPROVED_SEAL_SHA"
+            -f sha="$GITHUB_SHA"
+
+  confirmatory:
+    needs: consume-gate
+    environment: m2b-stage1-v1-confirmatory
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ secrets.M2B_APPROVED_SEAL_SHA }}
