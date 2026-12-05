@@ -234,20 +234,21 @@ def run_experiment(protocol, manifest, evaluation_split="validation", fitted=Non
         "verdict": "NOT_DEMONSTRATED_VALIDATION_ONLY",
     }
     if evaluation_split == "test":
+        gates = protocol["feasibility_gates"]
         pr_gate = metrics["paired_bootstrap"]["pr_auc"]
         recall_gate = metrics["paired_bootstrap"]["recall_at_k"]
         passed = (
-            pr_gate["mean"] >= 0.05
-            and pr_gate["ci_low"] > 0.0
-            and recall_gate["mean"] >= 0.0
-            and recall_gate["ci_low"] >= -0.02
+            pr_gate["mean"] >= gates["mean_pr_auc_improvement_minimum"]
+            and pr_gate["ci_low"] > gates["pr_auc_ci_lower_strictly_greater_than"]
+            and recall_gate["mean"] >= gates["mean_recall_at_k_improvement_minimum"]
+            and recall_gate["ci_low"] >= gates["recall_at_k_ci_lower_minimum"]
             and set(families.values()) == set(protocol["generator"]["motif_families"])
         )
         metrics["gates"] = {
-            "mean_pr_auc_improvement_at_least_0_05": pr_gate["mean"] >= 0.05,
-            "pr_auc_ci_lower_above_0": pr_gate["ci_low"] > 0.0,
-            "mean_recall_at_k_not_lower": recall_gate["mean"] >= 0.0,
-            "recall_at_k_ci_lower_at_least_minus_0_02": recall_gate["ci_low"] >= -0.02,
+            "mean_pr_auc_improvement": pr_gate["mean"] >= gates["mean_pr_auc_improvement_minimum"],
+            "pr_auc_ci_lower": pr_gate["ci_low"] > gates["pr_auc_ci_lower_strictly_greater_than"],
+            "mean_recall_at_k_improvement": recall_gate["mean"] >= gates["mean_recall_at_k_improvement_minimum"],
+            "recall_at_k_ci_lower": recall_gate["ci_low"] >= gates["recall_at_k_ci_lower_minimum"],
             "all_motif_families_defined": set(families.values()) == set(protocol["generator"]["motif_families"]),
         }
         metrics["verdict"] = "DEMONSTRATED" if passed else "NOT_DEMONSTRATED"

@@ -54,6 +54,6 @@ jobs:
           path: |
             m2b-confirmatory-result/metrics.json
             m2b-confirmatory-result/audit.json
-            m2b-confirmatory-result/provenance.json
+            m2b-confirmatory-result/run-provenance.json
           if-no-files-found: error
           retention-days: 30

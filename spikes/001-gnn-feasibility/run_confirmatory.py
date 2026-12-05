@@ -6,14 +6,18 @@ bundle and independently approved seal SHA are supplied only by the protected
 GitHub environment.
 """
 import base64
+from datetime import datetime, timezone
 import hashlib
+import importlib.metadata
 import json
 import os
 os.environ["OPENBLAS_CORETYPE"] = "Haswell"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["OMP_NUM_THREADS"] = "1"
 from pathlib import Path
+import platform
 import subprocess
+import time
 
 from gnn_spike.canonical import canonical_bytes, sha256_file, write_canonical
 from gnn_spike.experiment import fit_frozen_models, run_confirmatory
@@ -55,7 +59,7 @@ def _verify_preregistration(approved_sha):
         "feature_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["features"])).hexdigest(),
         "baseline_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["baseline"])).hexdigest(),
         "model_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["model"])).hexdigest(),
-        "metrics_bootstrap_configuration_sha256": hashlib.sha256(canonical_bytes({"metrics": protocol["metrics"], "bootstrap": protocol["bootstrap"]})).hexdigest(),
+        "metrics_bootstrap_configuration_sha256": hashlib.sha256(canonical_bytes({"metrics": protocol["metrics"], "bootstrap": protocol["bootstrap"], "feasibility_gates": protocol["feasibility_gates"]})).hexdigest(),
         "resource_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["resources"])).hexdigest(),
     }
     for name, actual in frozen.items():
@@ -94,7 +98,7 @@ def _verify_bundle_identity(bundle, public):
         raise RuntimeError("custodian test manifest does not match the frozen public manifest")
 
 
-def _write_results(output, approved_sha, bundle_commitment, protocol, results):
+def _write_results(output, approved_sha, bundle_commitment, protocol, results, started=None):
     """Write the same review-only artifact set for protected and fake-fixture runs."""
     metrics, _rankings, tensor_hashes, graph_hashes = results
     output.mkdir(parents=False, exist_ok=False)
@@ -109,14 +113,30 @@ def _write_results(output, approved_sha, bundle_commitment, protocol, results):
             "metrics.json": sha256_file(output / "metrics.json"),
         },
     })
-    write_canonical(output / "provenance.json", {
+    result_hashes = {
+        "audit.json": sha256_file(output / "audit.json"),
+        "metrics.json": sha256_file(output / "metrics.json"),
+    }
+    write_canonical(output / "run-provenance.json", {
+        "dependency_versions": {
+            name: importlib.metadata.version(name)
+            for name in ("networkx", "numpy", "pandas", "scipy")
+        },
+        "experiment_timestamp": datetime.now(timezone.utc).isoformat(),
         "github_run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT", "fixture"),
         "github_run_id": os.environ.get("GITHUB_RUN_ID", "fixture"),
+        "platform": platform.platform(),
+        "processor": platform.processor(),
         "protocol_version": protocol["protocol_version"],
+        "python_version": platform.python_version(),
+        "resource_ceilings": protocol["resources"],
+        "result_hashes": result_hashes,
+        "wall_clock_seconds": round(time.monotonic() - started, 6) if started else None,
     })
 
 
 def main():
+    started = time.monotonic()
     if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
         raise RuntimeError("confirmatory runner is restricted to manual protected workflow dispatch")
     if os.environ.get("GITHUB_RUN_ATTEMPT") != "1":
@@ -142,6 +162,7 @@ def main():
         public["withheld_full_test_manifest_sha256"],
         protocol,
         results,
+        started,
     )
     print(json.dumps({"result": "confirmatory artifacts created; independent review required", "audit_sha256": sha256_file(output / "audit.json")}, sort_keys=True))
 

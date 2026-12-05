@@ -156,7 +156,16 @@ def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
     assert audit["bundle_commitment_sha256"] == fake_commitment
     assert set(audit["result_hashes"]) == {"metrics.json"}
     assert not (output / "rankings.json").exists()
-    assert (output / "provenance.json").is_file()
+    provenance = json.loads((output / "run-provenance.json").read_text())
+    assert provenance["result_hashes"]["metrics.json"] == hashlib.sha256(
+        (output / "metrics.json").read_bytes()
+    ).hexdigest()
+    assert provenance["resource_ceilings"] == protocol["resources"]
+    assert set(metrics["gates"]) == {
+        "mean_pr_auc_improvement", "pr_auc_ci_lower",
+        "mean_recall_at_k_improvement", "recall_at_k_ci_lower",
+        "all_motif_families_defined",
+    }
 
 
 def test_confirmatory_rerun_fails_before_secret_access(monkeypatch):
