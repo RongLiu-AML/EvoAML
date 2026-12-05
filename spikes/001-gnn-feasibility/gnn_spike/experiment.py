@@ -61,12 +61,14 @@ def _round(value):
     return value
 
 
-def run_validation(protocol, manifest):
+def run_experiment(protocol, manifest, evaluation_split="validation"):
     started = time.monotonic()
     validate_split_manifest(manifest)
     generated = {}
     graph_hashes = {}
-    for split in ("train", "validation"):
+    if evaluation_split not in {"validation", "test"}:
+        raise ValueError("evaluation split must be validation or test")
+    for split in ("train", evaluation_split):
         generated[split] = []
         for entry in manifest[split]:
             observation, truth = generate_scenario(entry, protocol["generator"])
@@ -103,12 +105,12 @@ def run_validation(protocol, manifest):
             })
 
     baseline = {}
-    for sample in samples["validation"]:
+    for sample in samples[evaluation_split]:
         baseline[sample["entry"]["scenario_id"]] = _baseline_scores(
             sample["observation"], protocol["baseline"]["minimum_score"], protocol["baseline"]["parameters"]["min_amount"]
         )
 
-    per_scenario = {sample["entry"]["scenario_id"]: {"seeds": []} for sample in samples["validation"]}
+    per_scenario = {sample["entry"]["scenario_id"]: {"seeds": []} for sample in samples[evaluation_split]}
     rankings = []
     tensor_hashes = []
     model_config = protocol["model"]
@@ -119,7 +121,7 @@ def run_validation(protocol, manifest):
             model.train_epoch(samples["train"])
             validation_score = np.mean([
                 average_precision(sample["labels"], model.predict(sample), sample["entity_ids"])
-                for sample in samples["validation"]
+                for sample in samples[evaluation_split]
             ])
             if validation_score > best_score + model_config["early_stopping"]["minimum_delta"]:
                 best_score, best_state, stale = validation_score, model.state(), 0
@@ -129,7 +131,7 @@ def run_validation(protocol, manifest):
                     break
         model.restore(best_state)
         tensor_hashes.append({"seed": seed, "semantic_hash": model.semantic_hash()})
-        for sample in samples["validation"]:
+        for sample in samples[evaluation_split]:
             scenario_id = sample["entry"]["scenario_id"]
             scores = model.predict(sample)
             baseline_vector = np.asarray([baseline[scenario_id][entity_id] for entity_id in sample["entity_ids"]])
@@ -153,7 +155,7 @@ def run_validation(protocol, manifest):
 
     families = {}
     pr_differences, recall_differences = {}, {}
-    for sample in samples["validation"]:
+    for sample in samples[evaluation_split]:
         scenario_id = sample["entry"]["scenario_id"]
         families[scenario_id] = sample["entry"]["scenario_family"]
         seed_values = per_scenario[scenario_id]["seeds"]
@@ -177,14 +179,22 @@ def run_validation(protocol, manifest):
         pass
     enforce_resource_limits(started, peak_memory_mib, protocol["resources"])
     metrics = {
-        "artifact_version": "m2b-validation-replay-v1",
-        "scope": "train_validation_only",
+        "artifact_version": f"m2b-{evaluation_split}-replay-v1",
+        "scope": "train_validation_only" if evaluation_split == "validation" else "single_held_out_confirmatory_run",
         "disclaimer": DISCLAIMER,
         "per_scenario": per_scenario,
         "paired_bootstrap": {
             "pr_auc": paired_block_bootstrap(pr_differences, families, protocol["bootstrap"]),
             "recall_at_k": paired_block_bootstrap(recall_differences, families, protocol["bootstrap"]),
         },
-        "verdict": "NOT_DEMONSTRATED_VALIDATION_ONLY",
+        "verdict": "NOT_DEMONSTRATED_VALIDATION_ONLY" if evaluation_split == "validation" else "CONFIRMATORY_RESULT_REQUIRES_INDEPENDENT_REVIEW",
     }
-    return _round(metrics), _round({"artifact_version": "m2b-validation-rankings-v1", "disclaimer": DISCLAIMER, "rankings": rankings}), tensor_hashes, graph_hashes
+    return _round(metrics), _round({"artifact_version": f"m2b-{evaluation_split}-rankings-v1", "disclaimer": DISCLAIMER, "rankings": rankings}), tensor_hashes, graph_hashes
+
+
+def run_validation(protocol, manifest):
+    return run_experiment(protocol, manifest, "validation")
+
+
+def run_confirmatory(protocol, manifest):
+    return run_experiment(protocol, manifest, "test")

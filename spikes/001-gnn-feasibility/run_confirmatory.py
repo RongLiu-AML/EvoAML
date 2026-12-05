@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""One-shot, secret-backed M2-B confirmatory entry point.
+
+This program intentionally has no command-line configuration.  The custodian
+bundle and independently approved seal SHA are supplied only by the protected
+GitHub environment.
+"""
+import base64
+import hashlib
+import json
+import os
+os.environ["OPENBLAS_CORETYPE"] = "Haswell"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["OMP_NUM_THREADS"] = "1"
+from pathlib import Path
+import subprocess
+
+from gnn_spike.canonical import canonical_bytes, sha256_file, write_canonical
+from gnn_spike.experiment import run_confirmatory
+
+
+ROOT = Path(__file__).resolve().parent
+
+
+def _required_environment(name):
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"required protected environment value is missing: {name}")
+    return value
+
+
+def _head():
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+
+
+def _verify_preregistration(approved_sha):
+    if _head() != approved_sha:
+        raise RuntimeError("checked-out commit is not the independently approved seal")
+    sealed = ROOT / "artifacts/validation"
+    hashes = json.loads((sealed / "deterministic-hashes.json").read_text())
+    for name, expected in hashes.items():
+        if sha256_file(sealed / name) != expected:
+            raise RuntimeError(f"sealed preregistration artifact changed: {name}")
+
+
+def _decode_bundle(encoded, expected_commitment):
+    try:
+        payload = base64.b64decode(encoded, validate=True)
+    except Exception as exc:
+        raise RuntimeError("custodian bundle is not valid base64") from exc
+    if hashlib.sha256(payload).hexdigest() != expected_commitment:
+        raise RuntimeError("custodian bundle does not match public commitment")
+    bundle = json.loads(payload)
+    if set(bundle) != {"protocol_version", "test"}:
+        raise RuntimeError("custodian bundle schema is not frozen")
+    return bundle
+
+
+def main():
+    if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
+        raise RuntimeError("confirmatory runner is restricted to manual protected workflow dispatch")
+    if os.environ.get("GITHUB_RUN_ATTEMPT") != "1":
+        raise RuntimeError("a rerun would reuse a consumed held-out bundle")
+    approved_sha = _required_environment("M2B_APPROVED_SEAL_SHA")
+    _verify_preregistration(approved_sha)
+    public = json.loads((ROOT / "public-split-manifest.json").read_text())
+    bundle = _decode_bundle(
+        _required_environment("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64"),
+        public["withheld_full_test_manifest_sha256"],
+    )
+    if bundle["protocol_version"] != public["protocol_version"]:
+        raise RuntimeError("custodian protocol version differs from preregistration")
+    public_identity = [(item["scenario_id"], item["scenario_family"]) for item in public["test_public"]]
+    private_identity = [(item.get("scenario_id"), item.get("scenario_family")) for item in bundle["test"]]
+    if private_identity != public_identity or any(set(item) != {"scenario_id", "scenario_family", "seed"} for item in bundle["test"]):
+        raise RuntimeError("custodian test manifest does not match the frozen public manifest")
+
+    protocol = json.loads((ROOT / "protocol.json").read_text())
+    manifest = {"train": public["train"], "validation": public["validation"], "test_public": public["test_public"], "test": bundle["test"]}
+    metrics, rankings, tensor_hashes, graph_hashes = run_confirmatory(protocol, manifest)
+    output = Path(os.environ.get("GITHUB_WORKSPACE", ROOT)) / "m2b-confirmatory-result"
+    output.mkdir(parents=False, exist_ok=False)
+    write_canonical(output / "metrics.json", metrics)
+    write_canonical(output / "rankings.json", rankings)
+    write_canonical(output / "audit.json", {
+        "approved_seal_sha": approved_sha,
+        "bundle_commitment_sha256": public["withheld_full_test_manifest_sha256"],
+        "graph_hashes": dict(sorted(graph_hashes.items())),
+        "model_tensor_semantic_hashes": tensor_hashes,
+        "protocol_version": protocol["protocol_version"],
+        "result_hashes": {
+            "metrics.json": sha256_file(output / "metrics.json"),
+            "rankings.json": sha256_file(output / "rankings.json"),
+        },
+    })
+    print(json.dumps({"result": "confirmatory artifacts created; independent review required", "audit_sha256": sha256_file(output / "audit.json")}, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

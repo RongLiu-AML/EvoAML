@@ -1,0 +1,41 @@
+name: M2-B single confirmatory run
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: m2b-stage1-v1-confirmatory
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  confirmatory:
+    environment: m2b-stage1-v1-confirmatory
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ secrets.M2B_APPROVED_SEAL_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12.3"
+          cache: pip
+      - name: Install frozen execution environment
+        run: |
+          python -m pip install --require-hashes -r spikes/001-gnn-feasibility/replay-requirements.txt
+          python -m pip install --no-deps .
+      - name: Execute the single confirmatory run
+        env:
+          M2B_APPROVED_SEAL_SHA: ${{ secrets.M2B_APPROVED_SEAL_SHA }}
+          M2B_STAGE1_V1_HELDOUT_MANIFEST_B64: ${{ secrets.M2B_STAGE1_V1_HELDOUT_MANIFEST_B64 }}
+        run: python spikes/001-gnn-feasibility/run_confirmatory.py
+      - name: Publish review-only result
+        uses: actions/upload-artifact@v4
+        with:
+          name: m2b-stage1-v1-confirmatory-result
+          path: m2b-confirmatory-result/
+          if-no-files-found: error
+          retention-days: 30

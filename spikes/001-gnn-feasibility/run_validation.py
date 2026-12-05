@@ -30,9 +30,12 @@ def load_json(path):
 def implementation_hashes():
     paths = sorted((ROOT / "gnn_spike").glob("*.py")) + [
         ROOT / "run_validation.py", ROOT / "compare_replays.py",
+        ROOT / "run_confirmatory.py",
         ROOT / "replay-requirements.txt",
+        ROOT.parents[1] / ".github/workflows/m2b-confirmatory.yml",
     ]
-    return {str(path.relative_to(ROOT)): sha256_file(path) for path in paths}
+    repository = ROOT.parents[1]
+    return {str(path.relative_to(repository)): sha256_file(path) for path in paths}
 
 
 def current_commit():
