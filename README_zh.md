@@ -22,13 +22,13 @@ EvoAML 是一个早期研究与演示原型，用于探索交易数据中的图�
 
 ## 快速开始
 
-请使用隔离的 Python 环境。当前依赖清单只用于原型评估，不是可复现的生产锁定文件。
+请使用隔离的 Python 环境。`pyproject.toml` 是原型评估依赖的唯一真相源，但不是可复现的生产锁定文件。
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install -r requirements.txt
-streamlit run app.py
+python3 -m pip install .
+python3 -m streamlit run app.py
 ```
 
 运行合成工作流示例：
@@ -82,7 +82,7 @@ M0-A 用于明确原型边界。M0-B 建立测试与安全基线，但不宣称�
 安装开发/测试依赖并运行测试：
 
 ```bash
-python3 -m pip install -r requirements-dev.txt
+python3 -m pip install ".[dev]"
 python3 -m pytest -q
 ```
 
@@ -91,6 +91,7 @@ GNN、注意力模型、监管申报集成和生产加固均属于未来工作�
 ## 文档
 
 - [技术架构与边界](docs/evo_architecture.md)
+- [M1 打包、安装与运行契约（英文）](docs/m1-packaging-contract.md)
 - [开发阶段与实际状态](docs/planning/development_phases.md)
 - [BSA/AMLA 研究映射](docs/bsa_amla_2020_mapping.md)
 

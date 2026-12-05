@@ -2,8 +2,8 @@ import math
 
 import pytest
 
-from src.core_engine.graph_tracker import GraphTracker
-from src.core_engine.temporal_pattern import TemporalAnalyzer
+from evoaml.core_engine.graph_tracker import GraphTracker
+from evoaml.core_engine.temporal_pattern import TemporalAnalyzer
 
 
 def test_graph_tracker_builds_and_scores_a_valid_graph():

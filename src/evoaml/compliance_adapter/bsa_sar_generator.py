@@ -1,3 +1,6 @@
+"""Presentation-only investigation summary adapter."""
+
+
 class BSASARGenerator:
     def __init__(self):
         self.template_version = "EvoAML_investigation_summary_v1"

@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from src.data_pipeline.validation import validate_transactions
+from evoaml.data_pipeline.validation import validate_transactions
 
 
 def valid_transaction(**overrides):

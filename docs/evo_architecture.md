@@ -37,13 +37,13 @@ a fixed value. Neither value is a calibrated probability or filing threshold.
 
 ### Data pipeline
 
-- `src/data_pipeline/graph_builder.py` converts transaction dictionaries or a
+- `src/evoaml/data_pipeline/graph_builder.py` converts transaction dictionaries or a
   CSV path into a NetworkX `DiGraph`. Repeated sender/receiver pairs are
   aggregated by amount and count.
-- `src/data_pipeline/ingestor.py` reads JSON records and normalizes a small set
+- `src/evoaml/data_pipeline/ingestor.py` reads JSON records and normalizes a small set
   of field aliases. It does not currently ingest CSV or databases despite the
   broader class description.
-- `src/data_pipeline/anonymizer.py` masks limited email patterns and hashes
+- `src/evoaml/data_pipeline/anonymizer.py` masks limited email patterns and hashes
   account identifiers only when a salt is explicitly supplied by argument or
   environment configuration.
 
@@ -54,7 +54,7 @@ semantics.
 
 ### Graph analysis
 
-`src/core_engine/graph_tracker.py` ranks graph nodes using NetworkX degree
+`src/evoaml/core_engine/graph_tracker.py` ranks graph nodes using NetworkX degree
 centrality, weighted PageRank, and degree-count thresholds. It does not contain
 a GNN, embeddings, subgraph isomorphism, a trained anomaly detector, or
 validated typology classifier. Returned risk scores are rule sums, not
@@ -62,14 +62,14 @@ probabilities.
 
 ### Temporal analysis
 
-`src/core_engine/temporal_pattern.py` calculates sliding-window means, standard
+`src/evoaml/core_engine/temporal_pattern.py` calculates sliding-window means, standard
 deviations, and z-scores over numeric sequences. It applies heuristic labels
 based on recent means and anomaly counts. It does not implement attention,
 sequence learning, model fitting, or validated behavioral typologies.
 
 ### Demonstration report adapter
 
-`src/compliance_adapter/bsa_sar_generator.py` formats a short narrative or
+`src/evoaml/compliance_adapter/bsa_sar_generator.py` formats a short narrative or
 returns a Python dictionary. The name is historical: its output is not a
 standard FinCEN SAR form, is not XML, has not been validated for e-filing, and
 must not be submitted without an authorized human investigation and separate
@@ -81,14 +81,18 @@ whether a SAR should be filed.
 
 ## Execution surfaces
 
-- `streamlit run app.py` starts the demonstration dashboard after dependencies
+- `python -m streamlit run app.py` starts the demonstration dashboard after dependencies
   are installed.
 - `python3 examples/workflow_demo.py` runs the synthetic terminal example.
-- There is currently no installed package, stable CLI, service API, container,
-  supported deployment topology, or compatibility guarantee.
+- The `evoaml` distribution installs the research package from `src/evoaml`.
+  There is no stable CLI, service API, container, supported deployment
+  topology, or compatibility guarantee.
 
-Both execution surfaces import modules through the repository root. They are
-development demonstrations, not deployment interfaces.
+Both repository demonstration adapters import the installed `evoaml` package;
+they do not mutate the module search path. They remain development
+demonstrations, not deployment interfaces. Installation and clean-environment
+acceptance are defined by the
+[packaging, installation, and execution contract](m1-packaging-contract.md).
 
 ## Data and security boundary
 

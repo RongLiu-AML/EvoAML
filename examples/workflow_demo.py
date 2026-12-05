@@ -10,15 +10,10 @@ This script demonstrates the complete EvoAML pipeline:
 5. Generate SAR report
 """
 
-import sys
-import os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from src.data_pipeline.graph_builder import HeterogeneousGraphBuilder
-from src.data_pipeline.anonymizer import DataAnonymizer
-from src.core_engine.graph_tracker import GraphTracker
-from src.core_engine.temporal_pattern import TemporalAnalyzer
-from src.compliance_adapter.bsa_sar_generator import BSASARGenerator
+from evoaml.data_pipeline.graph_builder import HeterogeneousGraphBuilder
+from evoaml.core_engine.graph_tracker import GraphTracker
+from evoaml.core_engine.temporal_pattern import TemporalAnalyzer
+from evoaml.compliance_adapter.bsa_sar_generator import BSASARGenerator
 
 DEMO_SEED = 20261205
 

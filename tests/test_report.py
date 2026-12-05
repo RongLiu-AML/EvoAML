@@ -1,4 +1,4 @@
-from src.compliance_adapter.bsa_sar_generator import BSASARGenerator
+from evoaml.compliance_adapter.bsa_sar_generator import BSASARGenerator
 
 
 def test_no_anomalies_has_a_safe_result():

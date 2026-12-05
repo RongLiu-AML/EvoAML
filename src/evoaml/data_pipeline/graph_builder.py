@@ -1,7 +1,7 @@
 import networkx as nx
 import pandas as pd
 from collections import defaultdict
-from src.data_pipeline.validation import validate_transactions
+from evoaml.data_pipeline.validation import validate_transactions
 
 class HeterogeneousGraphBuilder:
     """
