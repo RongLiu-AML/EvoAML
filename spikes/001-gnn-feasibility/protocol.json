@@ -79,6 +79,18 @@
     "clustering": "none",
     "stage2_extension_policy": "clustering_and_secondary_metrics_must_remain_disabled_for_this_protocol"
   },
+  "feasibility_gates": {
+    "mean_pr_auc_improvement_minimum": 0.05,
+    "pr_auc_ci_lower_strictly_greater_than": 0.0,
+    "mean_recall_at_k_improvement_minimum": 0.0,
+    "recall_at_k_ci_lower_minimum": -0.02,
+    "require_all_motif_families_defined": true
+  },
+  "confirmatory_output": {
+    "files": ["metrics.json", "rankings.json", "audit.json", "run-provenance.json"],
+    "ranking_candidates": ["gnn", "networkx_baseline"],
+    "ranking_order": "descending_mean_pr_auc_then_mean_recall_at_k_then_candidate_id"
+  },
   "resources": {
     "cpu_threads": 1,
     "wall_clock_seconds": 60,
