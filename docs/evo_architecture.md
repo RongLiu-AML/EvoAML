@@ -141,3 +141,13 @@ a new analytical model. Its implemented baseline is:
 Passing M0-B demonstrates only that the documented prototype behaves
 consistently at its current boundary. It does not validate AML effectiveness,
 fairness, legal compliance, or suitability for operational deployment.
+
+## M2 research boundary
+
+Issue #5's proposed GNN remains an isolated research target. Its graph schema,
+synthetic-only evidence boundary, leakage-safe scenario split, frozen NetworkX
+comparison, feasibility thresholds, and human-review output restrictions are
+defined in the [M2 GNN feasibility contract](m2-gnn-feasibility-contract.md).
+Until that protocol is implemented and independently evaluated, the existing
+NetworkX heuristic remains the only graph-analysis implementation and no GNN
+effectiveness claim is permitted.
