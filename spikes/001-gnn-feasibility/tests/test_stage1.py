@@ -236,6 +236,15 @@ def test_confirmatory_main_fake_path_executes_runner_call(monkeypatch, tmp_path)
     monkeypatch.setenv("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64", "fake")
     monkeypatch.setattr(runner, "_verify_preregistration", lambda _sha: None)
     monkeypatch.setattr(runner, "_verify_consumption_record", lambda *_args: "b" * 40)
+    sealed_hashes = json.loads(
+        (SPIKE / "artifacts/validation/preregistration.json").read_text()
+    )["validation_tensor_semantic_hashes"]
+    class FakeModel:
+        def __init__(self, value): self.value = value
+        def semantic_hash(self): return self.value
+    monkeypatch.setattr(runner, "fit_frozen_models", lambda *_args: {
+        "models": [(item["seed"], FakeModel(item["semantic_hash"])) for item in sealed_hashes]
+    })
     public = json.loads((SPIKE / "public-split-manifest.json").read_text())
     fake_bundle = {"protocol_version": public["protocol_version"], "test": [
         {**item, "seed": 900_000 + index}
