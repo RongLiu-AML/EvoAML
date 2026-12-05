@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import hashlib
 import importlib.metadata
 import json
+import math
 import os
 os.environ["OPENBLAS_CORETYPE"] = "Haswell"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
@@ -35,6 +36,24 @@ def _load(path):
 
 def _head():
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+
+
+def _gh_json(path):
+    return json.loads(subprocess.check_output(["gh", "api", path], text=True))
+
+
+def verify_consumption(approved_sha, expected_tag_sha):
+    repository = _required("GITHUB_REPOSITORY")
+    consumed = _gh_json(f"repos/{repository}/git/ref/tags/m2b-stage2-v1-consumed")
+    approval = _gh_json(f"repos/{repository}/git/ref/tags/m2b-stage2-v1-approved")
+    if consumed["object"] != {"type": "tag", "sha": expected_tag_sha}:
+        raise RuntimeError("consumed ref differs from the gate result")
+    if approval["object"] != consumed["object"]:
+        raise RuntimeError("approval ref drifted after consumption")
+    tag = _gh_json(f"repos/{repository}/git/tags/{expected_tag_sha}")
+    if tag["object"] != {"type": "commit", "sha": approved_sha}:
+        raise RuntimeError("consumed tag does not target the executed seal")
+    return expected_tag_sha
 
 
 def verify_preregistration(approved_sha, protocol, public):
@@ -91,19 +110,77 @@ def candidate_rankings(metrics, protocol):
     }
 
 
-def write_results(output, metrics, protocol, approved_sha, commitment, started):
+def _validate_schema(value, schema, path="root"):
+    if isinstance(schema, dict):
+        if not isinstance(value, dict) or set(value) != set(schema):
+            raise RuntimeError(f"output field whitelist mismatch at {path}")
+        for key, child in schema.items():
+            _validate_schema(value[key], child, f"{path}.{key}")
+    elif isinstance(schema, list):
+        if not isinstance(value, list):
+            raise RuntimeError(f"expected list at {path}")
+        for index, item in enumerate(value):
+            _validate_schema(item, schema[0], f"{path}[{index}]")
+    elif schema == "number":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise RuntimeError(f"undefined or non-finite output at {path}")
+    elif not isinstance(value, schema):
+        raise RuntimeError(f"invalid output type at {path}")
+
+
+METRICS_SCHEMA = {
+    "artifact_version": str, "scope": str,
+    "paired_bootstrap": {
+        "pr_auc": {"mean": "number", "ci_low": "number", "ci_high": "number"},
+        "recall_at_k": {"mean": "number", "ci_low": "number", "ci_high": "number"},
+    },
+    "gates": {
+        "mean_pr_auc_improvement": bool, "pr_auc_ci_lower": bool,
+        "mean_recall_at_k_improvement": bool, "recall_at_k_ci_lower": bool,
+        "all_motif_families_defined": bool,
+    },
+    "verdict": str,
+}
+RANKINGS_SCHEMA = {
+    "artifact_version": str,
+    "candidates": [{"candidate_id": str, "mean_pr_auc": "number", "mean_recall_at_k": "number", "rank": "number"}],
+    "tie_break": str,
+}
+AUDIT_SCHEMA = {
+    "approved_seal_sha": str, "bundle_commitment_sha256": str,
+    "consumption_ref": str, "consumption_tag_sha": str,
+    "consumed_target_sha": str, "protocol_sha256": str,
+    "result_hashes": {"metrics.json": str, "rankings.json": str},
+}
+PROVENANCE_SCHEMA = {
+    "experiment_timestamp": str, "wall_clock_seconds": "number", "platform": str,
+    "processor": str, "python_version": str,
+    "dependency_versions": {"networkx": str, "numpy": str, "pandas": str, "scipy": str},
+    "resource_ceilings": {"cpu_threads": "number", "wall_clock_seconds": "number", "peak_memory_mib": "number"},
+    "result_hashes": {"metrics.json": str, "rankings.json": str, "audit.json": str},
+}
+
+
+def write_results(output, metrics, protocol, approved_sha, commitment, started, consumption_tag_sha):
     output.mkdir(parents=False, exist_ok=False)
     public_metrics = {key: metrics[key] for key in ("artifact_version", "scope", "paired_bootstrap", "gates", "verdict")}
+    public_rankings = candidate_rankings(metrics, protocol)
+    _validate_schema(public_metrics, METRICS_SCHEMA, "metrics.json")
+    _validate_schema(public_rankings, RANKINGS_SCHEMA, "rankings.json")
     write_canonical(output / "metrics.json", public_metrics)
-    write_canonical(output / "rankings.json", candidate_rankings(metrics, protocol))
-    write_canonical(output / "audit.json", {
+    write_canonical(output / "rankings.json", public_rankings)
+    audit = {
         "approved_seal_sha": approved_sha,
         "bundle_commitment_sha256": commitment,
         "consumption_ref": "refs/tags/m2b-stage2-v1-consumed",
+        "consumption_tag_sha": consumption_tag_sha,
+        "consumed_target_sha": approved_sha,
         "protocol_sha256": hashlib.sha256((ROOT / "protocol.json").read_bytes()).hexdigest(),
         "result_hashes": {name: sha256_file(output / name) for name in ("metrics.json", "rankings.json")},
-    })
-    write_canonical(output / "run-provenance.json", {
+    }
+    _validate_schema(audit, AUDIT_SCHEMA, "audit.json")
+    write_canonical(output / "audit.json", audit)
+    provenance = {
         "experiment_timestamp": datetime.now(timezone.utc).isoformat(),
         "wall_clock_seconds": round(time.monotonic() - started, 6),
         "platform": platform.platform(),
@@ -112,25 +189,14 @@ def write_results(output, metrics, protocol, approved_sha, commitment, started):
         "dependency_versions": {name: importlib.metadata.version(name) for name in ("networkx", "numpy", "pandas", "scipy")},
         "resource_ceilings": protocol["resources"],
         "result_hashes": {name: sha256_file(output / name) for name in ("metrics.json", "rankings.json", "audit.json")},
-    })
+    }
+    _validate_schema(provenance, PROVENANCE_SCHEMA, "run-provenance.json")
+    write_canonical(output / "run-provenance.json", provenance)
     if {path.name for path in output.iterdir()} != OUTPUT_FILES:
         raise RuntimeError("confirmatory output does not match the four-file contract")
-    forbidden = {"entity_id", "scenario_id", "training_seed", "labels", "predictions", "loss"}
-    for path in output.iterdir():
-        keys = set()
-        stack = [_load(path)]
-        while stack:
-            value = stack.pop()
-            if isinstance(value, dict):
-                keys.update(value)
-                stack.extend(value.values())
-            elif isinstance(value, list):
-                stack.extend(value)
-        if keys & forbidden:
-            raise RuntimeError(f"held-out detail leaked into {path.name}")
 
 
-def execute(encoded_bundle, approved_sha, output):
+def execute(encoded_bundle, approved_sha, output, consumption_tag_sha="fixture"):
     started = time.monotonic()
     protocol = _load(ROOT / "protocol.json")
     public = _load(ROOT / "public-split-manifest.json")
@@ -139,16 +205,19 @@ def execute(encoded_bundle, approved_sha, output):
     bundle = decode_bundle(encoded_bundle, public["withheld_full_test_manifest_sha256"], public)
     manifest = {**public, "test": bundle["test"]}
     metrics, _, _ = run_confirmatory(protocol, manifest, fitted, started=started)
-    write_results(output, metrics, protocol, approved_sha, public["withheld_full_test_manifest_sha256"], started)
+    write_results(output, metrics, protocol, approved_sha, public["withheld_full_test_manifest_sha256"], started, consumption_tag_sha)
 
 
 def main():
     if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch" or os.environ.get("GITHUB_RUN_ATTEMPT") != "1":
         raise RuntimeError("confirmatory runner requires the first protected manual dispatch")
+    approved_sha = _required("M2B_APPROVED_SEAL_SHA")
+    consumption_tag_sha = verify_consumption(approved_sha, _required("M2B_CONSUMPTION_TAG_SHA"))
     execute(
         _required("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64"),
-        _required("M2B_APPROVED_SEAL_SHA"),
+        approved_sha,
         Path(os.environ.get("GITHUB_WORKSPACE", ROOT)) / "m2b-confirmatory-result",
+        consumption_tag_sha,
     )
 
 

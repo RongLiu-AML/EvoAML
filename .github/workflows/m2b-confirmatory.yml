@@ -9,11 +9,15 @@ concurrency:
 
 jobs:
   consume-gate:
+    outputs:
+      approved_sha: ${{ steps.consume.outputs.approved_sha }}
+      tag_sha: ${{ steps.consume.outputs.tag_sha }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - name: Validate approval and atomically consume
+        id: consume
         env:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW_REF: ${{ github.workflow_ref }}
@@ -37,6 +41,8 @@ jobs:
           test "$(sha256sum /tmp/protocol.json | cut -d' ' -f1)" = "$protocol_hash"
           test "$(jq -r .withheld_full_test_manifest_sha256 /tmp/manifest.json)" = "$commitment"
           gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref=refs/tags/m2b-stage2-v1-consumed -f sha="$tag_sha"
+          echo "approved_sha=$approved_sha" >> "$GITHUB_OUTPUT"
+          echo "tag_sha=$tag_sha" >> "$GITHUB_OUTPUT"
 
   confirmatory:
     needs: consume-gate
@@ -47,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ secrets.M2B_APPROVED_SEAL_SHA }}
+          ref: ${{ needs.consume-gate.outputs.approved_sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -58,7 +64,8 @@ jobs:
           python -m pip install --no-deps .
       - name: Run confirmatory evaluation
         env:
-          M2B_APPROVED_SEAL_SHA: ${{ secrets.M2B_APPROVED_SEAL_SHA }}
+          M2B_APPROVED_SEAL_SHA: ${{ needs.consume-gate.outputs.approved_sha }}
+          M2B_CONSUMPTION_TAG_SHA: ${{ needs.consume-gate.outputs.tag_sha }}
           M2B_STAGE1_V1_HELDOUT_MANIFEST_B64: ${{ secrets.M2B_STAGE1_V1_HELDOUT_MANIFEST_B64 }}
         run: python spikes/001-gnn-feasibility/run_confirmatory.py
       - uses: actions/upload-artifact@v4

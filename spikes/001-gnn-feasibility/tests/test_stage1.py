@@ -102,6 +102,47 @@ def test_workflow_separates_gate_from_secret_job():
     assert "needs: consume-gate" in confirmatory and "environment:" in confirmatory
     assert "refs/tags/m2b-stage2-v1-consumed" in gate
     assert "-f sha=\"$tag_sha\"" in gate
+    assert "approved_sha: ${{ steps.consume.outputs.approved_sha }}" in gate
+    assert "ref: ${{ needs.consume-gate.outputs.approved_sha }}" in confirmatory
+    assert "secrets.M2B_APPROVED_SEAL_SHA" not in workflow
+
+
+def test_runner_verifies_consumed_object_and_executed_sha(monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    responses = {
+        "repos/owner/repo/git/ref/tags/m2b-stage2-v1-consumed": {"object": {"type": "tag", "sha": "tag-sha"}},
+        "repos/owner/repo/git/ref/tags/m2b-stage2-v1-approved": {"object": {"type": "tag", "sha": "tag-sha"}},
+        "repos/owner/repo/git/tags/tag-sha": {"object": {"type": "commit", "sha": "seal-sha"}},
+    }
+    monkeypatch.setattr(run_confirmatory, "_gh_json", responses.__getitem__)
+    assert run_confirmatory.verify_consumption("seal-sha", "tag-sha") == "tag-sha"
+    responses["repos/owner/repo/git/ref/tags/m2b-stage2-v1-consumed"]["object"]["sha"] = "drift"
+    with pytest.raises(RuntimeError):
+        run_confirmatory.verify_consumption("seal-sha", "tag-sha")
+
+
+def test_output_whitelist_rejects_unknown_fields_and_non_finite_values():
+    valid = {
+        "artifact_version": "v1", "scope": "confirmatory",
+        "paired_bootstrap": {
+            "pr_auc": {"mean": 0.1, "ci_low": 0.0, "ci_high": 0.2},
+            "recall_at_k": {"mean": 0.1, "ci_low": 0.0, "ci_high": 0.2},
+        },
+        "gates": {
+            "mean_pr_auc_improvement": True, "pr_auc_ci_lower": True,
+            "mean_recall_at_k_improvement": True, "recall_at_k_ci_lower": True,
+            "all_motif_families_defined": True,
+        },
+        "verdict": "DEMONSTRATED",
+    }
+    run_confirmatory._validate_schema(valid, run_confirmatory.METRICS_SCHEMA)
+    leaked = {**valid, "scenario_family": "cycle"}
+    with pytest.raises(RuntimeError):
+        run_confirmatory._validate_schema(leaked, run_confirmatory.METRICS_SCHEMA)
+    invalid = json.loads(json.dumps(valid))
+    invalid["paired_bootstrap"]["pr_auc"]["ci_high"] = float("nan")
+    with pytest.raises(RuntimeError):
+        run_confirmatory._validate_schema(invalid, run_confirmatory.METRICS_SCHEMA)
 
 
 def test_atomic_consumption_has_one_winner(tmp_path):
