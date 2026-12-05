@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import os
+import threading
 
 import pytest
 
@@ -120,6 +121,32 @@ def test_atomic_consumption_ref_blocks_rerun_and_second_dispatch():
     assert workflow.count("refs/tags/m2b-stage2-v1-consumed") == 1
     assert "--method POST" in workflow
     assert "|| true" not in workflow
+
+
+def test_atomic_unique_ref_concurrent_first_consumption_has_one_winner(tmp_path):
+    """Exercise the same create-only Git ref primitive without touching Stage 2."""
+    repository = tmp_path / "ledger.git"
+    subprocess.run(["git", "init", "--bare", str(repository)], check=True, capture_output=True)
+    object_id = subprocess.check_output(
+        ["git", "--git-dir", str(repository), "hash-object", "-w", "--stdin"],
+        input=b"fake fixture only",
+    ).decode().strip()
+    barrier = threading.Barrier(2)
+    outcomes = []
+
+    def consume():
+        barrier.wait()
+        outcomes.append(subprocess.run([
+            "git", "--git-dir", str(repository), "update-ref",
+            "refs/tags/m2b-stage2-v1-consumed", object_id, "0" * 40,
+        ]).returncode)
+
+    contenders = [threading.Thread(target=consume) for _ in range(2)]
+    for contender in contenders:
+        contender.start()
+    for contender in contenders:
+        contender.join()
+    assert sorted(outcomes) == [0, 128]
 
 
 def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
