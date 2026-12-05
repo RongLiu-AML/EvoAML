@@ -91,6 +91,7 @@ GNN、注意力模型、监管申报集成和生产加固均属于未来工作�
 ## 文档
 
 - [技术架构与边界](docs/evo_architecture.md)
+- [M1 打包、安装与运行契约（英文）](docs/m1-packaging-contract.md)
 - [开发阶段与实际状态](docs/planning/development_phases.md)
 - [BSA/AMLA 研究映射](docs/bsa_amla_2020_mapping.md)
 

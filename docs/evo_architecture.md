@@ -90,6 +90,12 @@ whether a SAR should be filed.
 Both execution surfaces import modules through the repository root. They are
 development demonstrations, not deployment interfaces.
 
+M1 will replace this repository-root import behavior with the installable
+`evoaml` namespace defined by the
+[packaging, installation, and execution contract](m1-packaging-contract.md).
+Until M1-B is implemented and accepted, that document is a target contract and
+the commands in this section describe the current M0 behavior.
+
 ## Data and security boundary
 
 Only synthetic or explicitly authorized, de-identified data is in scope. The

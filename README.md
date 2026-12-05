@@ -118,6 +118,7 @@ review.
 ## Documentation
 
 - [Technical architecture and boundaries](docs/evo_architecture.md)
+- [M1 packaging, installation, and execution contract](docs/m1-packaging-contract.md)
 - [Development phases and actual status](docs/planning/development_phases.md)
 - [BSA/AMLA research mapping](docs/bsa_amla_2020_mapping.md)
 

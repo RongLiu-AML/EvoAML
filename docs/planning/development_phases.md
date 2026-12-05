@@ -22,6 +22,11 @@ Current maintenance sequence:
 2. **M0-B — test and safety baseline:** deterministic examples, minimum
    fail-closed input validation, secure salt configuration, unit/end-to-end
    tests, dependency separation, and Python 3.11/3.12 CI.
+3. **M1-A — packaging contract:** define the supported Python matrix, `evoaml`
+   distribution and import identity, `src/evoaml` layout, dependency ownership,
+   standard demo commands, and clean-environment acceptance evidence.
+4. **M1-B — packaging implementation:** implement M1-A without changing the
+   prototype's analytical behavior or weakening M0 safety boundaries.
 
 M0-A and M0-B do not complete Phases 3–6. New analytical or regulatory claims
 require separate design, implementation, validation, and review work.
