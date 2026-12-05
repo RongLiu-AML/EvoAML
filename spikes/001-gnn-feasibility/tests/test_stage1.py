@@ -306,16 +306,16 @@ def test_each_runtime_safety_condition_fails_closed(condition, failure):
     from gnn_spike.experiment import _confirmatory_verdict, _strict_safety_evidence
 
     required = set(json.loads((SPIKE / "protocol.json").read_text())["feasibility_gates"]["safety_control_checks"])
-    evidence = {name: True for name in required}
+    evidence = {name: {"passed": True, "checked_count": 1, "errors": []} for name in required}
     if failure == "missing":
         evidence.pop(condition)
     elif failure == "false":
-        evidence[condition] = False
+        evidence[condition] = {"passed": False, "checked_count": 1, "errors": ["injected failure"]}
     else:
-        evidence[condition] = "true"
+        evidence[condition] = {"passed": "true", "checked_count": 1, "errors": []}
     normalized, passed = _strict_safety_evidence(required, evidence)
     assert passed is False
-    assert normalized[condition] is False
+    assert normalized[condition]["passed"] is False
     assert _confirmatory_verdict({"safety_controls": passed}) == "NOT_DEMONSTRATED"
 
 
@@ -329,6 +329,64 @@ def test_operational_aml_reference_is_rejected(monkeypatch, tmp_path):
     monkeypatch.setattr(Path, "glob", lambda self, pattern: [unsafe] if self == runner.ROOT / "gnn_spike" else original_glob(self, pattern))
     with pytest.raises(RuntimeError, match="operational AML action"):
         runner._verify_no_operational_actions()
+
+
+def test_graph_evidence_report_records_real_validation_failure():
+    sys.path.insert(0, str(SPIKE))
+    from gnn_spike.experiment import graph_validation_report
+    from gnn_spike.generator import generate_scenario
+
+    protocol = json.loads((SPIKE / "protocol.json").read_text())
+    public = json.loads((SPIKE / "public-split-manifest.json").read_text())
+    observation, _truth = generate_scenario(public["train"][0], protocol["generator"])
+    good = graph_validation_report([observation], protocol["generator"])
+    assert good["passed"] is True and good["node_count"] > 0 and good["edge_count"] > 0
+    observation["edges"][0]["receiver_id"] = observation["edges"][0]["sender_id"]
+    failed = graph_validation_report([observation], protocol["generator"])
+    assert failed["passed"] is False
+    assert failed["checked_count"] == 1
+    assert "self-transactions" in failed["errors"][0]
+
+
+def test_uniqueness_evidence_report_records_duplicate():
+    sys.path.insert(0, str(SPIKE))
+    from gnn_spike.experiment import uniqueness_report
+
+    failed = uniqueness_report({"same-hash": "scenario-a"}, expected_count=2)
+    assert failed["passed"] is False
+    assert failed["unique_graph_count"] == 1
+    assert failed["errors"]
+
+
+def test_training_loss_is_measured_and_nonfinite_state_fails():
+    sys.path.insert(0, str(SPIKE))
+    from gnn_spike.model import MinimalGCN
+
+    model = MinimalGCN(2, {"hidden_width": 2, "learning_rate": 0.01}, seed=1)
+    sample = {"features": np.ones((2, 2)), "adjacency": np.eye(2), "labels": np.array([0.0, 1.0])}
+    assert np.isfinite(model.train_epoch([sample]))
+    model.w1[0, 0] = np.nan
+    with pytest.raises(ValueError, match="non-finite"):
+        model.train_epoch([sample])
+
+
+def test_published_disclaimer_mismatch_fails_closed(monkeypatch, tmp_path):
+    sys.path.insert(0, str(SPIKE))
+    import run_confirmatory as runner
+    from gnn_spike.experiment import run_confirmatory
+
+    protocol = json.loads((SPIKE / "protocol.json").read_text())
+    public = json.loads((SPIKE / "public-split-manifest.json").read_text())
+    manifest = {**public, "test": [{**item, "seed": 950_000 + i} for i, item in enumerate(public["test_public"])]}
+    results = run_confirmatory(protocol, manifest)
+    original = runner.write_canonical
+    def corrupt(path, value):
+        if path.name == "audit.json":
+            value = {**value, "disclaimer": "removed"}
+        original(path, value)
+    monkeypatch.setattr(runner, "write_canonical", corrupt)
+    with pytest.raises(RuntimeError, match="published disclaimer mismatch"):
+        runner._write_results(tmp_path / "result", "a" * 40, "b" * 64, protocol, results)
 
 
 def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
@@ -451,5 +509,5 @@ def test_confirmatory_main_fake_path_executes_runner_call(monkeypatch, tmp_path)
     controls = captured["args"][4][4]
     assert controls["reproducibility"] is True
     assert controls["leakage"] is True
-    assert all(controls["safety"].values())
+    assert all(report["passed"] for report in controls["safety"].values())
     assert captured["args"][-1] == "b" * 40

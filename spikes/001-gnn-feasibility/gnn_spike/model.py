@@ -20,6 +20,7 @@ class MinimalGCN:
     def train_epoch(self, samples):
         grad_w1 = np.zeros_like(self.w1)
         grad_w2 = np.zeros_like(self.w2)
+        losses = []
         for sample in samples:
             x, adjacency, labels = sample["features"], sample["adjacency"], sample["labels"]
             propagated = adjacency @ x
@@ -30,6 +31,8 @@ class MinimalGCN:
             scores = 1 / (1 + np.exp(-np.clip(logits, -30, 30)))
             positive_weight = max((len(labels) - labels.sum()) / max(labels.sum(), 1), 1.0)
             weights = np.where(labels == 1, positive_weight, 1.0)
+            clipped = np.clip(scores, 1e-15, 1 - 1e-15)
+            losses.extend((-weights * (labels * np.log(clipped) + (1 - labels) * np.log(1 - clipped))).tolist())
             dlogits = weights * (scores - labels) / len(labels)
             grad_w2 += aggregated_hidden.T @ dlogits[:, None]
             dhidden = adjacency.T @ (dlogits[:, None] @ self.w2.T)
@@ -39,6 +42,10 @@ class MinimalGCN:
         self.w2 -= self.config["learning_rate"] * grad_w2 * scale
         if not np.isfinite(self.w1).all() or not np.isfinite(self.w2).all():
             raise ValueError("training produced non-finite parameters")
+        loss = float(np.mean(losses))
+        if not np.isfinite(loss):
+            raise ValueError("training produced non-finite loss")
+        return loss
 
     def state(self):
         return self.w1.copy(), self.w2.copy()

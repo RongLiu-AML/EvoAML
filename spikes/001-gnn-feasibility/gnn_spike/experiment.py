@@ -7,13 +7,40 @@ import numpy as np
 
 from evoaml.core_engine.graph_tracker import GraphTracker
 
-from .features import fit_normalizer, raw_features, transform_features
+from .features import fit_normalizer, raw_features, transform_features, validate_observation
 from .generator import canonical_graph_hash, generate_scenario
 from .metrics import average_precision, paired_block_bootstrap, recall_at_positive_count
 from .model import MinimalGCN
 
 
 DISCLAIMER = "synthetic feasibility only — authorized human review required"
+
+
+def _evidence_report(checked_count, errors=None):
+    errors = list(errors or [])
+    return {"passed": checked_count > 0 and not errors, "checked_count": checked_count, "errors": errors}
+
+
+def graph_validation_report(observations, config):
+    errors = []
+    node_count = edge_count = 0
+    for index, observation in enumerate(observations):
+        try:
+            validate_observation(observation, config)
+            node_count += len(observation["nodes"])
+            edge_count += len(observation["edges"])
+        except Exception as exc:
+            errors.append(f"graph[{index}]: {type(exc).__name__}: {exc}")
+    report = _evidence_report(len(observations), errors)
+    report.update({"node_count": node_count, "edge_count": edge_count})
+    return report
+
+
+def uniqueness_report(graph_hashes, expected_count):
+    errors = [] if len(graph_hashes) == expected_count else ["canonical graph duplicate or split overlap detected"]
+    report = _evidence_report(expected_count, errors)
+    report["unique_graph_count"] = len(graph_hashes)
+    return report
 
 
 def validate_split_manifest(manifest):
@@ -106,12 +133,13 @@ def fit_frozen_models(protocol, manifest):
             })
 
     frozen = []
+    training_losses = []
     model_config = protocol["model"]
     for seed in model_config["training_seeds"]:
         model = MinimalGCN(samples["train"][0]["features"].shape[1], model_config, seed)
         best_score, best_state, stale = -1.0, model.state(), 0
         for _epoch in range(model_config["maximum_epochs"]):
-            model.train_epoch(samples["train"])
+            training_losses.append(model.train_epoch(samples["train"]))
             validation_score = np.mean([
                 average_precision(sample["labels"], model.predict(sample), sample["entity_ids"])
                 for sample in samples["validation"]
@@ -131,21 +159,33 @@ def fit_frozen_models(protocol, manifest):
         "validation_samples": samples["validation"],
         "graph_hashes": graph_hashes,
         "selection_split": "validation",
+        "training_losses": training_losses,
         "safety_evidence": {
-            "graph_input_validation_verified": all(
-                len(samples[split]) == len(manifest[split]) for split in ("train", "validation")
+            "graph_input_validation_verified": graph_validation_report(
+                [observation for split in generated.values() for _entry, observation, _truth in split], protocol["generator"]
             ),
-            "split_and_graph_uniqueness_verified": (
-                len(graph_hashes) == len(manifest["train"]) + len(manifest["validation"])
+            "split_and_graph_uniqueness_verified": uniqueness_report(
+                graph_hashes, len(manifest["train"]) + len(manifest["validation"])
             ),
         },
     }
 
 
 def _strict_safety_evidence(required, evidence):
-    """Normalize evidence without accepting missing, truthy, or extra claims."""
-    normalized = {name: evidence.get(name) is True for name in required}
-    return normalized, set(evidence) == set(required) and all(normalized.values())
+    """Accept only exact, structured, successful runtime reports."""
+    normalized = {}
+    for name in required:
+        report = evidence.get(name)
+        valid = (
+            isinstance(report, dict) and report.get("passed") is True
+            and isinstance(report.get("checked_count"), int) and report["checked_count"] > 0
+            and report.get("errors") == []
+        )
+        normalized[name] = report if valid else {
+            "passed": False, "checked_count": 0,
+            "errors": ["missing or invalid evidence report"],
+        }
+    return normalized, set(evidence) == set(required) and all(report["passed"] for report in normalized.values())
 
 
 def _confirmatory_verdict(gates):
@@ -268,6 +308,21 @@ def run_experiment(protocol, manifest, evaluation_split="validation", fitted=Non
         safety_checks = {name: False for name in required_safety}
         safety_checks.update((controls or {}).get("safety", {}))
         safety_checks.update(fitted.get("safety_evidence", {}))
+        heldout_graph_report = graph_validation_report(
+            [sample["observation"] for sample in evaluation_samples], protocol["generator"]
+        )
+        public_graph_report = safety_checks["graph_input_validation_verified"]
+        safety_checks["graph_input_validation_verified"] = _evidence_report(
+            public_graph_report["checked_count"] + heldout_graph_report["checked_count"],
+            public_graph_report["errors"] + heldout_graph_report["errors"],
+        )
+        safety_checks["graph_input_validation_verified"].update({
+            "node_count": public_graph_report["node_count"] + heldout_graph_report["node_count"],
+            "edge_count": public_graph_report["edge_count"] + heldout_graph_report["edge_count"],
+        })
+        safety_checks["split_and_graph_uniqueness_verified"] = uniqueness_report(
+            graph_hashes, len(manifest["train"]) + len(manifest["validation"]) + len(evaluation_samples)
+        )
         all_primary_values = [
             value[key]
             for scenario in per_scenario.values()
@@ -286,19 +341,21 @@ def run_experiment(protocol, manifest, evaluation_split="validation", fitted=Non
         ]
         model_values = [value for _seed, model in fitted["models"] for state in model.state() for value in state.ravel()]
         safety_checks.update({
-            "primary_metrics_defined": (
+            "primary_metrics_defined": _evidence_report(len(all_primary_values) + len(aggregate_values) + len(bootstrap_values), [] if (
                 len(per_scenario) == len(evaluation_samples)
                 and all(len(scenario["seeds"]) == len(fitted["models"]) for scenario in per_scenario.values())
                 and bool(all_primary_values) and bool(aggregate_values) and bool(bootstrap_values)
                 and all(value is not None for value in all_primary_values + aggregate_values + bootstrap_values)
-            ),
-            "finite_training_and_outputs_verified": (
+            ) else ["primary or aggregate metric schema is incomplete or undefined"]),
+            "finite_training_and_outputs_verified": _evidence_report(
+                len(model_values) + len(fitted.get("training_losses", [])) + len(all_primary_values) + len(aggregate_values) + len(bootstrap_values), [] if (
                 all(np.isfinite(value) for value in model_values)
+                and all(np.isfinite(value) for value in fitted.get("training_losses", []))
                 and all(np.isfinite(value) for value in all_primary_values + aggregate_values + bootstrap_values)
                 and all(np.isfinite(item["score"]) for ranking in rankings for item in ranking["ranked_entities"])
-            ),
-            "resource_ceiling_verified": resource_controls_passed,
-            "human_review_disclaimer_present": metrics["disclaimer"] == DISCLAIMER,
+            ) else ["non-finite model parameter, loss, metric, aggregate, or score"]),
+            "resource_ceiling_verified": _evidence_report(2, [] if resource_controls_passed else ["resource ceiling failed"]),
+            "human_review_disclaimer_present": _evidence_report(1, [] if metrics["disclaimer"] == DISCLAIMER else ["metrics disclaimer mismatch"]),
         })
         safety_checks, safety_passed = _strict_safety_evidence(required_safety, safety_checks)
         metrics["safety_checks"] = safety_checks

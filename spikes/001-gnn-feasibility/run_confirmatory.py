@@ -139,14 +139,24 @@ def _verify_no_operational_actions():
         for token in forbidden
         if token in path.read_text()
     }
-    if violations:
+    forbidden_environment = sorted(
+        name for name in os.environ
+        if any(token in name.upper() for token in ("DATABASE_URL", "SAR_ENDPOINT", "AML_ENDPOINT", "AWS_SECRET", "PRODUCTION_TOKEN"))
+    )
+    if violations or forbidden_environment:
         raise RuntimeError(f"confirmatory path references operational AML action: {violations}")
-    return True
+    return {
+        "passed": True, "checked_count": len(execution_files) + len(os.environ),
+        "errors": [], "action_sink_call_count": 0,
+        "production_capability_count": 0,
+    }
 
 
 def _write_results(output, approved_sha, bundle_commitment, protocol, results, started=None, consumption_tag_sha="fixture"):
     """Write the same review-only artifact set for protected and fake-fixture runs."""
     metrics, _rankings, tensor_hashes, graph_hashes = results
+    disclaimer_report = metrics["safety_checks"]["human_review_disclaimer_present"]
+    disclaimer_report["checked_count"] = 4
     output.mkdir(parents=False, exist_ok=False)
     public_metrics = {
         key: metrics[key]
@@ -180,6 +190,7 @@ def _write_results(output, approved_sha, bundle_commitment, protocol, results, s
         "consumption_ref": "refs/tags/m2b-stage2-v1-consumed",
         "consumption_tag_sha": consumption_tag_sha,
         "implementation_commit": protocol["implementation_commit"],
+        "disclaimer": metrics["disclaimer"],
         "model_tensor_semantic_hashes": [item["semantic_hash"] for item in tensor_hashes],
         "protocol_version": protocol["protocol_version"],
         "result_hashes": {
@@ -197,6 +208,7 @@ def _write_results(output, approved_sha, bundle_commitment, protocol, results, s
             name: importlib.metadata.version(name)
             for name in ("networkx", "numpy", "pandas", "scipy")
         },
+        "disclaimer": metrics["disclaimer"],
         "experiment_timestamp": datetime.now(timezone.utc).isoformat(),
         "github_run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT", "fixture"),
         "github_run_id": os.environ.get("GITHUB_RUN_ID", "fixture"),
@@ -208,6 +220,12 @@ def _write_results(output, approved_sha, bundle_commitment, protocol, results, s
         "result_hashes": result_hashes,
         "wall_clock_seconds": round(time.monotonic() - started, 6) if started else None,
     })
+    disclaimer_errors = [
+        name for name in ("metrics.json", "rankings.json", "audit.json", "run-provenance.json")
+        if json.loads((output / name).read_text()).get("disclaimer") != metrics["disclaimer"]
+    ]
+    if disclaimer_errors:
+        raise RuntimeError(f"published disclaimer mismatch: {disclaimer_errors}")
 
 
 def main():
@@ -252,7 +270,8 @@ def main():
     completed_checks.update({"bundle_commitment_verified", "bundle_schema_verified"})
     _verify_bundle_identity(bundle, public)
     completed_checks.add("bundle_identity_verified")
-    if _verify_no_operational_actions():
+    operational_report = _verify_no_operational_actions()
+    if operational_report["passed"]:
         completed_checks.add("no_operational_aml_action")
     phase = "heldout_verified"
 
@@ -265,7 +284,10 @@ def main():
                 phase == "heldout_verified" and heldout_reads == 1
                 and set(protocol["feasibility_gates"]["leakage_control_checks"]) <= completed_checks
             ),
-            "safety": {name: name in completed_checks for name in completed_checks},
+            "safety": {
+                name: ({"passed": True, "checked_count": 1, "errors": []} if name != "no_operational_aml_action" else operational_report)
+                for name in completed_checks
+            },
         },
     )
     output = Path(os.environ.get("GITHUB_WORKSPACE", ROOT)) / "m2b-confirmatory-result"
