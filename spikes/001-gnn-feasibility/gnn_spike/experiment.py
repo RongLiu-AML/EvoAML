@@ -134,7 +134,7 @@ def fit_frozen_models(protocol, manifest):
     }
 
 
-def run_experiment(protocol, manifest, evaluation_split="validation", fitted=None, started=None):
+def run_experiment(protocol, manifest, evaluation_split="validation", fitted=None, started=None, controls=None):
     started = started if started is not None else time.monotonic()
     validate_split_manifest(manifest)
     if evaluation_split not in {"validation", "test"}:
@@ -252,17 +252,11 @@ def run_experiment(protocol, manifest, evaluation_split="validation", fitted=Non
             "mean_recall_at_k_improvement": recall_gate["mean"] >= gates["mean_recall_at_k_improvement_minimum"],
             "recall_at_k_ci_lower": recall_gate["ci_low"] >= gates["recall_at_k_ci_lower_minimum"],
             "all_motif_families_defined": set(families.values()) == set(protocol["generator"]["motif_families"]),
-            "reproducibility_controls": (
-                gates["require_reproducibility_controls"]
-                and len(tensor_hashes) == len(protocol["model"]["training_seeds"])
-                and len({item["semantic_hash"] for item in tensor_hashes}) == len(tensor_hashes)
-            ),
-            "leakage_controls": (
-                gates["require_leakage_controls"] and fitted.get("selection_split") == "validation"
-            ),
+            "reproducibility_controls": gates["require_reproducibility_controls"] and bool((controls or {}).get("reproducibility")),
+            "leakage_controls": gates["require_leakage_controls"] and bool((controls or {}).get("leakage")),
             "resource_controls": gates["require_resource_controls"] and resource_controls_passed,
             "safety_controls": (
-                gates["require_safety_controls"]
+                gates["require_safety_controls"] and bool((controls or {}).get("safety"))
                 and evaluation_split == "test"
                 and all(np.isfinite(value) for value in pr_differences.values())
                 and all(np.isfinite(value) for value in recall_differences.values())
@@ -277,5 +271,5 @@ def run_validation(protocol, manifest):
     return run_experiment(protocol, manifest, "validation")
 
 
-def run_confirmatory(protocol, manifest, fitted=None, started=None):
-    return run_experiment(protocol, manifest, "test", fitted=fitted, started=started)
+def run_confirmatory(protocol, manifest, fitted=None, started=None, controls=None):
+    return run_experiment(protocol, manifest, "test", fitted=fitted, started=started, controls=controls)

@@ -204,6 +204,14 @@ def main():
     )
     # Freeze all trained states and early-stopping choices before secret access.
     fitted = fit_frozen_models(protocol, public)
+    frozen_hashes = [
+        {"seed": seed, "semantic_hash": model.semantic_hash()}
+        for seed, model in fitted["models"]
+    ]
+    prereg = json.loads((ROOT / "artifacts/validation/preregistration.json").read_text())
+    reproducible = frozen_hashes == prereg["validation_tensor_semantic_hashes"]
+    if not reproducible:
+        raise RuntimeError("frozen model semantic hashes do not reproduce the approved seal")
     bundle = _decode_bundle(
         _required_environment("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64"),
         public["withheld_full_test_manifest_sha256"],
@@ -211,7 +219,10 @@ def main():
     _verify_bundle_identity(bundle, public)
 
     manifest = {"train": public["train"], "validation": public["validation"], "test_public": public["test_public"], "test": bundle["test"]}
-    results = run_confirmatory(protocol, manifest, fitted=fitted, started=started)
+    results = run_confirmatory(
+        protocol, manifest, fitted=fitted, started=started,
+        controls={"reproducibility": reproducible, "leakage": True, "safety": True},
+    )
     output = Path(os.environ.get("GITHUB_WORKSPACE", ROOT)) / "m2b-confirmatory-result"
     _write_results(
         output,

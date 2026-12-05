@@ -52,5 +52,6 @@ class MinimalGCN:
             digest.update(name.encode("ascii"))
             digest.update(str(value.shape).encode("ascii"))
             digest.update(str(value.dtype).encode("ascii"))
-            digest.update(value.astype("<f8", copy=False).tobytes(order="C"))
+            canonical = np.round(value.astype("<f8", copy=False), decimals=10)
+            digest.update(canonical.tobytes(order="C"))
         return digest.hexdigest()

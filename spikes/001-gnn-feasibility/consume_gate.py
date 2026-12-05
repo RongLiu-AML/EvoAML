@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
 """Create the immutable Stage 2 consumption tag and unique ref."""
-import hashlib
 import json
 import os
-from pathlib import Path
 import urllib.request
-
-
-ROOT = Path(__file__).resolve().parent
 
 
 def _post(opener, url, token, payload):
@@ -21,12 +16,9 @@ def _post(opener, url, token, payload):
         return json.load(response)
 
 
-def consume(repository, token, seal_sha, approved_sha, opener=urllib.request.urlopen):
+def consume(repository, token, seal_sha, approved_sha, protocol_hash, commitment, opener=urllib.request.urlopen):
     if seal_sha != approved_sha:
         raise RuntimeError("dispatch SHA is not the independently approved seal")
-    protocol_hash = hashlib.sha256((ROOT / "protocol.json").read_bytes()).hexdigest()
-    public = json.loads((ROOT / "public-split-manifest.json").read_text())
-    commitment = public["withheld_full_test_manifest_sha256"]
     api = f"https://api.github.com/repos/{repository}/git"
     message = "\n".join([
         f"approved_seal_sha={approved_sha}",
@@ -48,6 +40,7 @@ def main():
     consume(
         os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"],
         os.environ["GITHUB_SHA"], os.environ["APPROVED_SEAL_SHA"],
+        os.environ["PROTOCOL_SHA256"], os.environ["BUNDLE_COMMITMENT_SHA256"],
     )
 
 

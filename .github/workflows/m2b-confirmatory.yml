@@ -13,16 +13,25 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
       - name: Atomically consume the Stage 2 bundle
         env:
           GH_TOKEN: ${{ github.token }}
-          APPROVED_SEAL_SHA: ${{ vars.M2B_APPROVED_SEAL_SHA }}
         run: |
           set -euo pipefail
-          python spikes/001-gnn-feasibility/consume_gate.py
+          test "$GITHUB_RUN_ATTEMPT" -eq 1
+          approval_tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/m2b-stage2-v1-approved" --jq .object.sha)"
+          approval="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${approval_tag_sha}")"
+          approved_sha="$(jq -r .object.sha <<<"$approval")"
+          test "$(jq -r .object.type <<<"$approval")" = commit
+          test "$GITHUB_SHA" = "$approved_sha"
+          message="$(jq -r .message <<<"$approval")"
+          protocol_hash="$(sed -n 's/^protocol_sha256=//p' <<<"$message")"
+          commitment="$(sed -n 's/^bundle_commitment_sha256=//p' <<<"$message")"
+          test -n "$protocol_hash"; test -n "$commitment"
+          gh api "repos/${GITHUB_REPOSITORY}/contents/spikes/001-gnn-feasibility/consume_gate.py?ref=${approved_sha}" \
+            --jq .content | base64 -d > /tmp/m2b-consume-gate.py
+          APPROVED_SEAL_SHA="$approved_sha" PROTOCOL_SHA256="$protocol_hash" \
+            BUNDLE_COMMITMENT_SHA256="$commitment" python /tmp/m2b-consume-gate.py
 
   confirmatory:
     needs: consume-gate

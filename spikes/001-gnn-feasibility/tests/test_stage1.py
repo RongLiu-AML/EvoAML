@@ -47,15 +47,14 @@ def test_confirmatory_workflow_has_no_runtime_configuration_inputs():
     assert "M2B_APPROVED_SEAL_SHA" in workflow
     assert "M2B_STAGE1_V1_HELDOUT_MANIFEST_B64" in workflow
     assert "--require-hashes" in workflow
-    assert "consume_gate.py" in workflow
-    assert "APPROVED_SEAL_SHA: ${{ vars.M2B_APPROVED_SEAL_SHA }}" in workflow
+    assert "m2b-stage2-v1-approved" in workflow
+    assert 'test "$GITHUB_SHA" = "$approved_sha"' in workflow
     gate_job = workflow.split("  consume-gate:", 1)[1].split("  confirmatory:", 1)[0]
     confirmatory_job = workflow.split("  confirmatory:", 1)[1]
     assert "environment:" not in gate_job
     assert "M2B_STAGE1_V1_HELDOUT_MANIFEST_B64" not in gate_job
     assert "secrets." not in gate_job
-    assert "actions/checkout" in gate_job
-    assert gate_job.index("actions/checkout") < gate_job.index("Atomically consume the Stage 2 bundle")
+    assert "actions/checkout" not in gate_job
     assert "needs: consume-gate" in confirmatory_job
     assert "environment: m2b-stage1-v1-confirmatory" in confirmatory_job
     assert "M2B_STAGE1_V1_HELDOUT_MANIFEST_B64" in confirmatory_job
@@ -116,7 +115,7 @@ def test_confirmatory_approved_sha_and_missing_secret_fail_closed(monkeypatch):
 def test_atomic_consumption_ref_blocks_rerun_and_second_dispatch():
     workflow = (SPIKE.parents[1] / ".github/workflows/m2b-confirmatory.yml").read_text()
     gate = (SPIKE / "consume_gate.py").read_text()
-    assert "GITHUB_RUN_ATTEMPT" in gate
+    assert "GITHUB_RUN_ATTEMPT" in workflow
     assert "refs/tags/m2b-stage2-v1-consumed" in gate
     assert 'method="POST"' in gate
     assert "|| true" not in workflow
@@ -129,6 +128,7 @@ def test_atomic_unique_ref_concurrent_first_consumption_has_one_winner(tmp_path)
     barrier = threading.Barrier(2)
     lock = threading.Lock()
     consumed = False
+    tag_objects = 0
     outcomes = []
 
     class Response(io.BytesIO):
@@ -136,9 +136,11 @@ def test_atomic_unique_ref_concurrent_first_consumption_has_one_winner(tmp_path)
         def __exit__(self, *_args): self.close()
 
     def opener(request):
-        nonlocal consumed
+        nonlocal consumed, tag_objects
         payload = json.loads(request.data)
         if request.full_url.endswith("/tags"):
+            with lock:
+                tag_objects += 1
             assert set(payload) == {"tag", "message", "object", "type"}
             return Response(json.dumps({"sha": hashlib.sha256(request.data).hexdigest()}).encode())
         with lock:
@@ -150,7 +152,7 @@ def test_atomic_unique_ref_concurrent_first_consumption_has_one_winner(tmp_path)
     def compete():
         barrier.wait()
         try:
-            consume_gate_fn("owner/repo", "fake", "a" * 40, "a" * 40, opener)
+            consume_gate_fn("owner/repo", "fake", "a" * 40, "a" * 40, "b" * 64, "c" * 64, opener)
             outcomes.append("won")
         except urllib.error.HTTPError:
             outcomes.append("closed")
@@ -161,6 +163,7 @@ def test_atomic_unique_ref_concurrent_first_consumption_has_one_winner(tmp_path)
     for contender in contenders:
         contender.join()
     assert sorted(outcomes) == ["closed", "won"]
+    assert consumed and tag_objects == 2  # loser leaves only an unreachable orphan object
 
 
 def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
@@ -255,7 +258,6 @@ def test_confirmatory_main_fake_path_executes_runner_call(monkeypatch, tmp_path)
     monkeypatch.setenv("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64", "fake")
     monkeypatch.setattr(runner, "_verify_preregistration", lambda _sha: None)
     monkeypatch.setattr(runner, "_verify_consumption_record", lambda *_args: "b" * 40)
-    monkeypatch.setattr(runner, "fit_frozen_models", lambda *_args: {"frozen": True})
     public = json.loads((SPIKE / "public-split-manifest.json").read_text())
     fake_bundle = {"protocol_version": public["protocol_version"], "test": [
         {**item, "seed": 900_000 + index}
@@ -263,9 +265,9 @@ def test_confirmatory_main_fake_path_executes_runner_call(monkeypatch, tmp_path)
     ]}
     monkeypatch.setattr(runner, "_decode_bundle", lambda *_args: fake_bundle)
     captured = {}
-    monkeypatch.setattr(runner, "run_confirmatory", lambda protocol, manifest, fitted, started: (protocol, manifest, fitted, started))
+    monkeypatch.setattr(runner, "run_confirmatory", lambda protocol, manifest, fitted, started, controls: (protocol, manifest, fitted, started, controls))
     monkeypatch.setattr(runner, "_write_results", lambda *args: captured.setdefault("args", args))
     monkeypatch.setattr(runner, "sha256_file", lambda _path: "c" * 64)
     runner.main()
-    assert captured["args"][4][2] == {"frozen": True}
+    assert captured["args"][4][4] == {"reproducibility": True, "leakage": True, "safety": True}
     assert captured["args"][-1] == "b" * 40

@@ -99,6 +99,7 @@ def main():
             "numerical_backend": numerical_backend_evidence(),
         },
         "validation_graph_hashes": dict(sorted(graph_hashes.items())),
+        "validation_tensor_semantic_hashes": tensor_hashes,
         "verdict": protocol["verdict"],
     }
     write_canonical(output / "preregistration.json", preregistration)
