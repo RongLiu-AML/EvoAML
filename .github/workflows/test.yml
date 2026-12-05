@@ -70,3 +70,15 @@ jobs:
             cat "$smoke_root/streamlit.log"
             exit 1
           fi
+  stage1-sealed-replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12.3"
+          cache: pip
+      - name: Install frozen replay environment
+        run: python -m pip install ".[dev]" "numpy==2.5.5" "networkx==3.7"
+      - name: Compare replay with committed Stage 1 artifacts
+        run: python spikes/001-gnn-feasibility/verify_sealed_replay.py

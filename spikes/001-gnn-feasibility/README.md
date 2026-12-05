@@ -50,6 +50,7 @@ Stage 1 commands, after `python -m pip install ".[dev]"`:
 python spikes/001-gnn-feasibility/run_validation.py --output /tmp/m2-run-a
 python spikes/001-gnn-feasibility/run_validation.py --output /tmp/m2-run-b
 python spikes/001-gnn-feasibility/compare_replays.py /tmp/m2-run-a /tmp/m2-run-b
+python spikes/001-gnn-feasibility/verify_sealed_replay.py
 python -m pytest -q spikes/001-gnn-feasibility/tests
 ```
 
