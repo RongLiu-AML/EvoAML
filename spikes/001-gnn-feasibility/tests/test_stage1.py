@@ -104,6 +104,8 @@ def test_workflow_separates_gate_from_secret_job():
     assert "-f sha=\"$tag_sha\"" in gate
     assert "approved_sha: ${{ steps.consume.outputs.approved_sha }}" in gate
     assert "ref: ${{ needs.consume-gate.outputs.approved_sha }}" in confirmatory
+    run_step = confirmatory.split("- name: Run confirmatory evaluation", 1)[1].split("- uses:", 1)[0]
+    assert "GH_TOKEN: ${{ github.token }}" in run_step
     assert "secrets.M2B_APPROVED_SEAL_SHA" not in workflow
 
 

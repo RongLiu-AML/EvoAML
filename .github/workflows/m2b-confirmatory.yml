@@ -64,6 +64,7 @@ jobs:
           python -m pip install --no-deps .
       - name: Run confirmatory evaluation
         env:
+          GH_TOKEN: ${{ github.token }}
           M2B_APPROVED_SEAL_SHA: ${{ needs.consume-gate.outputs.approved_sha }}
           M2B_CONSUMPTION_TAG_SHA: ${{ needs.consume-gate.outputs.tag_sha }}
           M2B_STAGE1_V1_HELDOUT_MANIFEST_B64: ${{ secrets.M2B_STAGE1_V1_HELDOUT_MANIFEST_B64 }}
