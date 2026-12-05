@@ -1,5 +1,11 @@
 # M2-B Stage 1: synthetic GNN feasibility preregistration
 
+Stage 2 is available only through the protected
+`.github/workflows/m2b-confirmatory.yml` workflow after independent approval.
+Its unprivileged gate atomically consumes the approval before the protected job
+receives the held-out secret. The runner accepts no configuration overrides and
+publishes exactly four aggregate JSON files.
+
 ## Question
 
 Can the frozen synthetic-only GNN experiment and preregistration mechanism be

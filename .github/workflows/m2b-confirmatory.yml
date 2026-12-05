@@ -1,0 +1,68 @@
+name: M2-B single confirmatory run
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: m2b-stage2-v1-confirmatory
+  cancel-in-progress: false
+
+jobs:
+  consume-gate:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Validate approval and atomically consume
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+        run: |
+          set -euo pipefail
+          test "$REF_PROTECTED" = true
+          test "${WORKFLOW_REF##*@}" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" -eq 1
+          tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/m2b-stage2-v1-approved" --jq .object.sha)"
+          tag="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${tag_sha}")"
+          approved_sha="$(jq -r .object.sha <<<"$tag")"
+          test "$(jq -r .object.type <<<"$tag")" = commit
+          test "$GITHUB_SHA" = "$approved_sha"
+          message="$(jq -r .message <<<"$tag")"
+          protocol_hash="$(sed -n 's/^protocol_sha256=//p' <<<"$message")"
+          commitment="$(sed -n 's/^bundle_commitment_sha256=//p' <<<"$message")"
+          test -n "$protocol_hash"; test -n "$commitment"
+          gh api "repos/${GITHUB_REPOSITORY}/contents/spikes/001-gnn-feasibility/protocol.json?ref=${approved_sha}" --jq .content | base64 -d > /tmp/protocol.json
+          gh api "repos/${GITHUB_REPOSITORY}/contents/spikes/001-gnn-feasibility/public-split-manifest.json?ref=${approved_sha}" --jq .content | base64 -d > /tmp/manifest.json
+          test "$(sha256sum /tmp/protocol.json | cut -d' ' -f1)" = "$protocol_hash"
+          test "$(jq -r .withheld_full_test_manifest_sha256 /tmp/manifest.json)" = "$commitment"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref=refs/tags/m2b-stage2-v1-consumed -f sha="$tag_sha"
+
+  confirmatory:
+    needs: consume-gate
+    environment: m2b-stage2-v1-confirmatory
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ secrets.M2B_APPROVED_SEAL_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12.3"
+      - name: Install frozen environment
+        run: |
+          python -m pip install --require-hashes -r spikes/001-gnn-feasibility/replay-requirements.txt
+          python -m pip install --no-deps .
+      - name: Run confirmatory evaluation
+        env:
+          M2B_APPROVED_SEAL_SHA: ${{ secrets.M2B_APPROVED_SEAL_SHA }}
+          M2B_STAGE1_V1_HELDOUT_MANIFEST_B64: ${{ secrets.M2B_STAGE1_V1_HELDOUT_MANIFEST_B64 }}
+        run: python spikes/001-gnn-feasibility/run_confirmatory.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m2b-stage2-v1-result
+          path: m2b-confirmatory-result/*.json
+          if-no-files-found: error

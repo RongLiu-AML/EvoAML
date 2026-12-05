@@ -29,7 +29,8 @@ def load_json(path):
 
 def implementation_hashes():
     paths = sorted((ROOT / "gnn_spike").glob("*.py")) + [
-        ROOT / "run_validation.py", ROOT / "compare_replays.py",
+        ROOT / "run_validation.py", ROOT / "run_confirmatory.py",
+        ROOT / "compare_replays.py",
         ROOT / "replay-requirements.txt",
     ]
     return {str(path.relative_to(ROOT)): sha256_file(path) for path in paths}
@@ -80,7 +81,12 @@ def main():
         "feature_configuration_sha256": sha256_bytes(canonical_bytes(protocol["features"])),
         "baseline_configuration_sha256": sha256_bytes(canonical_bytes(protocol["baseline"])),
         "model_configuration_sha256": sha256_bytes(canonical_bytes(protocol["model"])),
-        "metrics_bootstrap_configuration_sha256": sha256_bytes(canonical_bytes({"metrics": protocol["metrics"], "bootstrap": protocol["bootstrap"]})),
+        "metrics_bootstrap_configuration_sha256": sha256_bytes(canonical_bytes({
+            "metrics": protocol["metrics"],
+            "bootstrap": protocol["bootstrap"],
+            "feasibility_gates": protocol["feasibility_gates"],
+            "confirmatory_output": protocol["confirmatory_output"],
+        })),
         "resource_configuration_sha256": sha256_bytes(canonical_bytes(protocol["resources"])),
         "implementation_hashes": implementation_hashes(),
         "dependency_evidence": {

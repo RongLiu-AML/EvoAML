@@ -61,8 +61,8 @@ def _round(value):
     return value
 
 
-def run_validation(protocol, manifest):
-    started = time.monotonic()
+def fit_frozen_models(protocol, manifest):
+    """Select final model states using train/validation data only."""
     validate_split_manifest(manifest)
     generated = {}
     graph_hashes = {}
@@ -102,15 +102,7 @@ def run_validation(protocol, manifest):
                 "labels": labels,
             })
 
-    baseline = {}
-    for sample in samples["validation"]:
-        baseline[sample["entry"]["scenario_id"]] = _baseline_scores(
-            sample["observation"], protocol["baseline"]["minimum_score"], protocol["baseline"]["parameters"]["min_amount"]
-        )
-
-    per_scenario = {sample["entry"]["scenario_id"]: {"seeds": []} for sample in samples["validation"]}
-    rankings = []
-    tensor_hashes = []
+    models = []
     model_config = protocol["model"]
     for seed in model_config["training_seeds"]:
         model = MinimalGCN(samples["train"][0]["features"].shape[1], model_config, seed)
@@ -128,8 +120,63 @@ def run_validation(protocol, manifest):
                 if stale >= model_config["early_stopping"]["patience"]:
                     break
         model.restore(best_state)
+        models.append((seed, model))
+    return {
+        "models": models,
+        "mean": mean,
+        "std": std,
+        "validation_samples": samples["validation"],
+        "graph_hashes": graph_hashes,
+    }
+
+
+def run_experiment(protocol, manifest, evaluation_split="validation", fitted=None, started=None):
+    """Evaluate frozen models; test truth is never available during selection."""
+    started = started or time.monotonic()
+    validate_split_manifest(manifest)
+    if evaluation_split not in {"validation", "test"}:
+        raise ValueError("evaluation split must be validation or test")
+    fitted = fitted or fit_frozen_models(protocol, manifest)
+    graph_hashes = dict(fitted["graph_hashes"])
+    if evaluation_split == "validation":
+        evaluation_samples = fitted["validation_samples"]
+    else:
+        evaluation_samples = []
+        vocabulary = protocol["features"]["sector_vocabulary"]
+        for entry in manifest["test"]:
+            observation, truth = generate_scenario(entry, protocol["generator"])
+            graph_hash = canonical_graph_hash(observation)
+            if graph_hash in graph_hashes:
+                raise ValueError("duplicate canonical graph across splits")
+            graph_hashes[graph_hash] = entry["scenario_id"]
+            node_ids, numeric, one_hot, adjacency = raw_features(
+                observation, protocol["generator"], vocabulary
+            )
+            labels = np.asarray(
+                [truth["entity_labels"][node_id] for node_id in node_ids], dtype=np.float64
+            )
+            evaluation_samples.append({
+                "entry": entry,
+                "observation": observation,
+                "entity_ids": node_ids,
+                "features": transform_features(numeric, one_hot, fitted["mean"], fitted["std"]),
+                "adjacency": adjacency,
+                "labels": labels,
+            })
+
+    baseline = {}
+    for sample in evaluation_samples:
+        baseline[sample["entry"]["scenario_id"]] = _baseline_scores(
+            sample["observation"], protocol["baseline"]["minimum_score"],
+            protocol["baseline"]["parameters"]["min_amount"],
+        )
+    per_scenario = {
+        sample["entry"]["scenario_id"]: {"seeds": []} for sample in evaluation_samples
+    }
+    tensor_hashes = []
+    for seed, model in fitted["models"]:
         tensor_hashes.append({"seed": seed, "semantic_hash": model.semantic_hash()})
-        for sample in samples["validation"]:
+        for sample in evaluation_samples:
             scenario_id = sample["entry"]["scenario_id"]
             scores = model.predict(sample)
             baseline_vector = np.asarray([baseline[scenario_id][entity_id] for entity_id in sample["entity_ids"]])
@@ -141,19 +188,10 @@ def run_validation(protocol, manifest):
                 "baseline_recall_at_k": recall_at_positive_count(sample["labels"], baseline_vector, sample["entity_ids"]),
             }
             per_scenario[scenario_id]["seeds"].append(values)
-            order = sorted(range(len(scores)), key=lambda index: (-float(scores[index]), sample["entity_ids"][index]))
-            rankings.append({
-                "scenario_id": scenario_id,
-                "training_seed": seed,
-                "ranked_entities": [
-                    {"entity_id": sample["entity_ids"][index], "score": float(scores[index]), "rank": rank + 1}
-                    for rank, index in enumerate(order)
-                ],
-            })
 
     families = {}
     pr_differences, recall_differences = {}, {}
-    for sample in samples["validation"]:
+    for sample in evaluation_samples:
         scenario_id = sample["entry"]["scenario_id"]
         families[scenario_id] = sample["entry"]["scenario_family"]
         seed_values = per_scenario[scenario_id]["seeds"]
@@ -177,8 +215,8 @@ def run_validation(protocol, manifest):
         pass
     enforce_resource_limits(started, peak_memory_mib, protocol["resources"])
     metrics = {
-        "artifact_version": "m2b-validation-replay-v1",
-        "scope": "train_validation_only",
+        "artifact_version": f"m2b-{evaluation_split}-replay-v1",
+        "scope": "train_validation_only" if evaluation_split == "validation" else "single_held_out_confirmatory_run",
         "disclaimer": DISCLAIMER,
         "per_scenario": per_scenario,
         "paired_bootstrap": {
@@ -187,4 +225,28 @@ def run_validation(protocol, manifest):
         },
         "verdict": "NOT_DEMONSTRATED_VALIDATION_ONLY",
     }
-    return _round(metrics), _round({"artifact_version": "m2b-validation-rankings-v1", "disclaimer": DISCLAIMER, "rankings": rankings}), tensor_hashes, graph_hashes
+    if evaluation_split == "test":
+        required = protocol["feasibility_gates"]
+        pr = metrics["paired_bootstrap"]["pr_auc"]
+        recall = metrics["paired_bootstrap"]["recall_at_k"]
+        gates = {
+            "mean_pr_auc_improvement": pr["mean"] >= required["mean_pr_auc_improvement_minimum"],
+            "pr_auc_ci_lower": pr["ci_low"] > required["pr_auc_ci_lower_strictly_greater_than"],
+            "mean_recall_at_k_improvement": recall["mean"] >= required["mean_recall_at_k_improvement_minimum"],
+            "recall_at_k_ci_lower": recall["ci_low"] >= required["recall_at_k_ci_lower_minimum"],
+            "all_motif_families_defined": set(families.values()) == set(protocol["generator"]["motif_families"]),
+        }
+        if not all(np.isfinite(value) for value in (pr["mean"], pr["ci_low"], recall["mean"], recall["ci_low"])):
+            raise RuntimeError("primary confirmatory metric is undefined or non-finite")
+        metrics["gates"] = gates
+        metrics["verdict"] = "DEMONSTRATED" if all(gates.values()) else "NOT_DEMONSTRATED"
+    return _round(metrics), tensor_hashes, graph_hashes
+
+
+def run_validation(protocol, manifest):
+    metrics, tensor_hashes, graph_hashes = run_experiment(protocol, manifest)
+    return metrics, {"artifact_version": "m2b-validation-rankings-v1", "disclaimer": DISCLAIMER, "rankings": []}, tensor_hashes, graph_hashes
+
+
+def run_confirmatory(protocol, manifest, fitted, started=None):
+    return run_experiment(protocol, manifest, "test", fitted=fitted, started=started)
