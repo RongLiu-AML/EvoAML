@@ -86,6 +86,11 @@
     "recall_at_k_ci_lower_minimum": -0.02,
     "require_all_motif_families_defined": true
   },
+  "rankings_output": {
+    "candidate_ids": ["gnn", "networkx_baseline"],
+    "score_fields": ["mean_pr_auc", "mean_recall_at_k"],
+    "order": "descending_mean_pr_auc_then_descending_mean_recall_at_k_then_candidate_id"
+  },
   "resources": {
     "cpu_threads": 1,
     "wall_clock_seconds": 60,

@@ -56,7 +56,7 @@ def test_confirmatory_workflow_has_no_runtime_configuration_inputs():
     assert "needs: consume-gate" in confirmatory_job
     assert "environment: m2b-stage1-v1-confirmatory" in confirmatory_job
     assert "M2B_STAGE1_V1_HELDOUT_MANIFEST_B64" in confirmatory_job
-    assert "m2b-confirmatory-result/rankings.json" not in workflow
+    assert "m2b-confirmatory-result/rankings.json" in workflow
 
 
 def test_confirmatory_runner_freezes_models_before_secret_access():
@@ -154,8 +154,14 @@ def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
     assert metrics["scope"] == "single_held_out_confirmatory_run"
     assert metrics["verdict"] in {"DEMONSTRATED", "NOT_DEMONSTRATED"}
     assert audit["bundle_commitment_sha256"] == fake_commitment
-    assert set(audit["result_hashes"]) == {"metrics.json"}
-    assert not (output / "rankings.json").exists()
+    assert set(audit["result_hashes"]) == {"metrics.json", "rankings.json"}
+    rankings = json.loads((output / "rankings.json").read_text())
+    assert [item["candidate_id"] for item in rankings["candidates"]] == [
+        item["candidate_id"] for item in sorted(
+            rankings["candidates"],
+            key=lambda item: (-item["mean_pr_auc"], -item["mean_recall_at_k"], item["candidate_id"]),
+        )
+    ]
     provenance = json.loads((output / "run-provenance.json").read_text())
     assert provenance["result_hashes"]["metrics.json"] == hashlib.sha256(
         (output / "metrics.json").read_bytes()
@@ -166,6 +172,12 @@ def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
         "mean_recall_at_k_improvement", "recall_at_k_ci_lower",
         "all_motif_families_defined",
     }
+    serialized = "".join(
+        (output / name).read_text()
+        for name in ("metrics.json", "rankings.json", "audit.json", "run-provenance.json")
+    )
+    for forbidden in ("scenario_id", "entity_id", "labels", "ranked_entities", "per_scenario", "graph_hashes"):
+        assert forbidden not in serialized
 
 
 def test_confirmatory_rerun_fails_before_secret_access(monkeypatch):

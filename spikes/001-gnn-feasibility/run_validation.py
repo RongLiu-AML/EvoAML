@@ -84,7 +84,7 @@ def main():
         "feature_configuration_sha256": sha256_bytes(canonical_bytes(protocol["features"])),
         "baseline_configuration_sha256": sha256_bytes(canonical_bytes(protocol["baseline"])),
         "model_configuration_sha256": sha256_bytes(canonical_bytes(protocol["model"])),
-        "metrics_bootstrap_configuration_sha256": sha256_bytes(canonical_bytes({"metrics": protocol["metrics"], "bootstrap": protocol["bootstrap"], "feasibility_gates": protocol["feasibility_gates"]})),
+        "metrics_bootstrap_configuration_sha256": sha256_bytes(canonical_bytes({"metrics": protocol["metrics"], "bootstrap": protocol["bootstrap"], "feasibility_gates": protocol["feasibility_gates"], "rankings_output": protocol["rankings_output"]})),
         "resource_configuration_sha256": sha256_bytes(canonical_bytes(protocol["resources"])),
         "implementation_hashes": implementation_hashes(),
         "dependency_evidence": {

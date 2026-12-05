@@ -53,6 +53,7 @@ jobs:
           name: m2b-stage1-v1-confirmatory-result
           path: |
             m2b-confirmatory-result/metrics.json
+            m2b-confirmatory-result/rankings.json
             m2b-confirmatory-result/audit.json
             m2b-confirmatory-result/run-provenance.json
           if-no-files-found: error

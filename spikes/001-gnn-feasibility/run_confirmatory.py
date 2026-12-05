@@ -59,7 +59,7 @@ def _verify_preregistration(approved_sha):
         "feature_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["features"])).hexdigest(),
         "baseline_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["baseline"])).hexdigest(),
         "model_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["model"])).hexdigest(),
-        "metrics_bootstrap_configuration_sha256": hashlib.sha256(canonical_bytes({"metrics": protocol["metrics"], "bootstrap": protocol["bootstrap"], "feasibility_gates": protocol["feasibility_gates"]})).hexdigest(),
+        "metrics_bootstrap_configuration_sha256": hashlib.sha256(canonical_bytes({"metrics": protocol["metrics"], "bootstrap": protocol["bootstrap"], "feasibility_gates": protocol["feasibility_gates"], "rankings_output": protocol["rankings_output"]})).hexdigest(),
         "resource_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["resources"])).hexdigest(),
     }
     for name, actual in frozen.items():
@@ -102,20 +102,48 @@ def _write_results(output, approved_sha, bundle_commitment, protocol, results, s
     """Write the same review-only artifact set for protected and fake-fixture runs."""
     metrics, _rankings, tensor_hashes, graph_hashes = results
     output.mkdir(parents=False, exist_ok=False)
-    write_canonical(output / "metrics.json", metrics)
+    public_metrics = {
+        key: metrics[key]
+        for key in ("artifact_version", "scope", "disclaimer", "paired_bootstrap", "gates", "verdict")
+    }
+    scenario_summaries = [item["summary"] for item in metrics["per_scenario"].values()]
+    candidates = [
+        {
+            "candidate_id": "gnn",
+            "mean_pr_auc": sum(item["mean_pr_auc"] for item in scenario_summaries) / len(scenario_summaries),
+            "mean_recall_at_k": sum(item["mean_recall_at_k"] for item in scenario_summaries) / len(scenario_summaries),
+        },
+        {
+            "candidate_id": "networkx_baseline",
+            "mean_pr_auc": sum(item["baseline_pr_auc"] for item in scenario_summaries) / len(scenario_summaries),
+            "mean_recall_at_k": sum(item["baseline_recall_at_k"] for item in scenario_summaries) / len(scenario_summaries),
+        },
+    ]
+    candidates.sort(key=lambda item: (-item["mean_pr_auc"], -item["mean_recall_at_k"], item["candidate_id"]))
+    public_rankings = {
+        "artifact_version": "m2b-confirmatory-candidate-rankings-v1",
+        "candidates": [{**item, "rank": index + 1} for index, item in enumerate(candidates)],
+        "disclaimer": metrics["disclaimer"],
+        "tie_break": protocol["rankings_output"]["order"],
+    }
+    write_canonical(output / "metrics.json", public_metrics)
+    write_canonical(output / "rankings.json", public_rankings)
     write_canonical(output / "audit.json", {
         "approved_seal_sha": approved_sha,
         "bundle_commitment_sha256": bundle_commitment,
-        "graph_hashes": dict(sorted(graph_hashes.items())),
+        "consumption_ref": "refs/tags/m2b-stage2-v1-consumed",
+        "implementation_commit": protocol["implementation_commit"],
         "model_tensor_semantic_hashes": tensor_hashes,
         "protocol_version": protocol["protocol_version"],
         "result_hashes": {
             "metrics.json": sha256_file(output / "metrics.json"),
+            "rankings.json": sha256_file(output / "rankings.json"),
         },
     })
     result_hashes = {
         "audit.json": sha256_file(output / "audit.json"),
         "metrics.json": sha256_file(output / "metrics.json"),
+        "rankings.json": sha256_file(output / "rankings.json"),
     }
     write_canonical(output / "run-provenance.json", {
         "dependency_versions": {
