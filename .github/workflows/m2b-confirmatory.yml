@@ -28,6 +28,12 @@ jobs:
           protocol_hash="$(sed -n 's/^protocol_sha256=//p' <<<"$message")"
           commitment="$(sed -n 's/^bundle_commitment_sha256=//p' <<<"$message")"
           test -n "$protocol_hash"; test -n "$commitment"
+          gh api "repos/${GITHUB_REPOSITORY}/contents/spikes/001-gnn-feasibility/protocol.json?ref=${approved_sha}" \
+            --jq .content | base64 -d > /tmp/m2b-approved-protocol.json
+          gh api "repos/${GITHUB_REPOSITORY}/contents/spikes/001-gnn-feasibility/public-split-manifest.json?ref=${approved_sha}" \
+            --jq .content | base64 -d > /tmp/m2b-approved-manifest.json
+          test "$(sha256sum /tmp/m2b-approved-protocol.json | cut -d' ' -f1)" = "$protocol_hash"
+          test "$(jq -r .withheld_full_test_manifest_sha256 /tmp/m2b-approved-manifest.json)" = "$commitment"
           gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
             -f ref=refs/tags/m2b-stage2-v1-consumed -f sha="$approval_tag_sha"
 
