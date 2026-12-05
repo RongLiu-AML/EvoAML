@@ -1,0 +1,82 @@
+{
+  "protocol_version": "m2b-stage1-v1",
+  "status": "DRAFT_AWAITING_CUSTODIAN_COMMITMENT",
+  "baseline": {
+    "base_commit": "e8b243982d0a30b71e147513ca1820988203f7a9",
+    "minimum_score": 0.0,
+    "parameters": {"min_amount": 5000},
+    "score_order": "descending_score_then_entity_id",
+    "score_transformation": "existing_rule_sum_or_minimum"
+  },
+  "bootstrap": {
+    "algorithm": "stratified_scenario_block_percentile",
+    "replicates": 10000,
+    "rng": "NumPy PCG64",
+    "seed": 20261205,
+    "interval_percentiles": [2.5, 97.5],
+    "paired_unit": "scenario_after_mean_across_training_seeds"
+  },
+  "features": {
+    "numeric": [
+      "log1p_out_amount",
+      "log1p_in_amount",
+      "out_degree",
+      "in_degree",
+      "out_transaction_count",
+      "in_transaction_count"
+    ],
+    "categorical": "sector_one_hot",
+    "sector_vocabulary": ["ENERGY", "FINANCE", "LOGISTICS", "RETAIL", "UNKNOWN"],
+    "normalization": "training_scenarios_only_mean_std",
+    "prohibited": [
+      "label",
+      "labels",
+      "target",
+      "truth",
+      "motif_member",
+      "scenario_id",
+      "scenario_family",
+      "seed",
+      "split",
+      "generator_version"
+    ]
+  },
+  "generator": {
+    "version": "m2-synthetic-v1",
+    "currency": "SYNTH_USD",
+    "channels": ["ACH", "WIRE", "CARD", "UNKNOWN"],
+    "sectors": ["ENERGY", "FINANCE", "LOGISTICS", "RETAIL"],
+    "node_count": 24,
+    "background_edge_count": 64,
+    "observation_days": 30,
+    "motif_families": ["cycle", "fan_in", "fan_out", "cross_sector_pass_through"],
+    "train_scenarios_per_family": 3,
+    "validation_scenarios_per_family": 2,
+    "test_scenarios_per_family": 2
+  },
+  "model": {
+    "architecture": "two_layer_full_batch_gcn",
+    "hidden_width": 8,
+    "activation": "relu",
+    "dropout": 0.0,
+    "loss": "class_weighted_binary_cross_entropy",
+    "optimizer": "deterministic_full_batch_gradient_descent",
+    "learning_rate": 0.03,
+    "maximum_epochs": 80,
+    "early_stopping": {"metric": "validation_mean_pr_auc", "patience": 10, "minimum_delta": 0.000001},
+    "initialization": "PCG64_normal_scaled_by_fan_in",
+    "training_seeds": [1103, 2207, 3301, 4409, 5519],
+    "device": "cpu"
+  },
+  "metrics": {
+    "primary": ["entity_average_precision", "recall_at_true_positive_count"],
+    "ties": "descending_score_then_entity_id",
+    "undefined": "fail_closed_for_primary_scenario"
+  },
+  "resources": {
+    "cpu_threads": 1,
+    "wall_clock_seconds": 60,
+    "peak_memory_mib": 1024
+  },
+  "verdict": "NOT_DEMONSTRATED_UNTIL_SINGLE_CONFIRMATORY_RUN"
+}
