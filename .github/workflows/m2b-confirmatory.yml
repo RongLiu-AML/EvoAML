@@ -8,22 +8,23 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
-  actions: read
+  contents: write
 
 jobs:
   confirmatory:
     environment: m2b-stage1-v1-confirmatory
     runs-on: ubuntu-24.04
     steps:
-      - name: Reject a second confirmatory dispatch
+      - name: Atomically consume the Stage 2 bundle
         env:
           GH_TOKEN: ${{ github.token }}
+          M2B_APPROVED_SEAL_SHA: ${{ secrets.M2B_APPROVED_SEAL_SHA }}
         run: |
+          set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" -eq 1
-          prior_count=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/m2b-confirmatory.yml/runs?per_page=100" \
-            --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID})] | length")
-          test "$prior_count" -eq 0
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref="refs/tags/m2b-stage2-v1-consumed" \
+            -f sha="$M2B_APPROVED_SEAL_SHA"
       - uses: actions/checkout@v5
         with:
           ref: ${{ secrets.M2B_APPROVED_SEAL_SHA }}

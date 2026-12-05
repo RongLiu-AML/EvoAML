@@ -45,8 +45,9 @@ def test_confirmatory_workflow_has_no_runtime_configuration_inputs():
     assert "M2B_STAGE1_V1_HELDOUT_MANIFEST_B64" in workflow
     assert "--require-hashes" in workflow
     assert 'test "$GITHUB_RUN_ATTEMPT" -eq 1' in workflow
-    assert "gh api" in workflow
-    assert workflow.index("Reject a second confirmatory dispatch") < workflow.index("actions/checkout")
+    assert 'gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs"' in workflow
+    assert 'ref="refs/tags/m2b-stage2-v1-consumed"' in workflow
+    assert workflow.index("Atomically consume the Stage 2 bundle") < workflow.index("actions/checkout")
     assert "m2b-confirmatory-result/rankings.json" not in workflow
 
 
@@ -69,6 +70,44 @@ def test_confirmatory_fake_bundle_commitment_and_schema_fail_closed():
     malformed = json.dumps({"protocol_version": "fake", "test": [], "override": {}}, sort_keys=True).encode()
     with pytest.raises(RuntimeError, match="schema is not frozen"):
         _decode_bundle(base64.b64encode(malformed).decode(), hashlib.sha256(malformed).hexdigest())
+
+
+def test_confirmatory_fake_bundle_identity_fails_closed():
+    sys.path.insert(0, str(SPIKE))
+    from run_confirmatory import _verify_bundle_identity
+
+    public = json.loads((SPIKE / "public-split-manifest.json").read_text())
+    fake = {
+        "protocol_version": public["protocol_version"],
+        "test": [
+            {"scenario_id": item["scenario_id"], "scenario_family": item["scenario_family"], "seed": 900_000 + index}
+            for index, item in enumerate(public["test_public"])
+        ],
+    }
+    _verify_bundle_identity(fake, public)
+    fake["test"][0]["scenario_id"] = "wrong-identity"
+    with pytest.raises(RuntimeError, match="frozen public manifest"):
+        _verify_bundle_identity(fake, public)
+
+
+def test_confirmatory_approved_sha_and_missing_secret_fail_closed(monkeypatch):
+    sys.path.insert(0, str(SPIKE))
+    import run_confirmatory
+
+    monkeypatch.setattr(run_confirmatory, "_head", lambda: "a" * 40)
+    with pytest.raises(RuntimeError, match="independently approved seal"):
+        run_confirmatory._verify_preregistration("b" * 40)
+    monkeypatch.delenv("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64", raising=False)
+    with pytest.raises(RuntimeError, match="required protected environment value"):
+        run_confirmatory._required_environment("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64")
+
+
+def test_atomic_consumption_ref_blocks_rerun_and_second_dispatch():
+    workflow = (SPIKE.parents[1] / ".github/workflows/m2b-confirmatory.yml").read_text()
+    assert 'test "$GITHUB_RUN_ATTEMPT" -eq 1' in workflow
+    assert workflow.count("refs/tags/m2b-stage2-v1-consumed") == 1
+    assert "--method POST" in workflow
+    assert "|| true" not in workflow
 
 
 def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):

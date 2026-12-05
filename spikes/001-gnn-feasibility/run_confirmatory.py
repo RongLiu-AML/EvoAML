@@ -76,6 +76,24 @@ def _decode_bundle(encoded, expected_commitment):
     return bundle
 
 
+def _verify_bundle_identity(bundle, public):
+    if bundle["protocol_version"] != public["protocol_version"]:
+        raise RuntimeError("custodian protocol version differs from preregistration")
+    public_identity = [
+        (item["scenario_id"], item["scenario_family"])
+        for item in public["test_public"]
+    ]
+    private_identity = [
+        (item.get("scenario_id"), item.get("scenario_family"))
+        for item in bundle["test"]
+    ]
+    if private_identity != public_identity or any(
+        set(item) != {"scenario_id", "scenario_family", "seed"}
+        for item in bundle["test"]
+    ):
+        raise RuntimeError("custodian test manifest does not match the frozen public manifest")
+
+
 def _write_results(output, approved_sha, bundle_commitment, protocol, results):
     """Write the same review-only artifact set for protected and fake-fixture runs."""
     metrics, _rankings, tensor_hashes, graph_hashes = results
@@ -113,12 +131,7 @@ def main():
         _required_environment("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64"),
         public["withheld_full_test_manifest_sha256"],
     )
-    if bundle["protocol_version"] != public["protocol_version"]:
-        raise RuntimeError("custodian protocol version differs from preregistration")
-    public_identity = [(item["scenario_id"], item["scenario_family"]) for item in public["test_public"]]
-    private_identity = [(item.get("scenario_id"), item.get("scenario_family")) for item in bundle["test"]]
-    if private_identity != public_identity or any(set(item) != {"scenario_id", "scenario_family", "seed"} for item in bundle["test"]):
-        raise RuntimeError("custodian test manifest does not match the frozen public manifest")
+    _verify_bundle_identity(bundle, public)
 
     manifest = {"train": public["train"], "validation": public["validation"], "test_public": public["test_public"], "test": bundle["test"]}
     results = run_confirmatory(protocol, manifest, fitted=fitted)
