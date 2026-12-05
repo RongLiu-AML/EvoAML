@@ -19,7 +19,10 @@ def main():
         "python": platform.python_version(),
         "numpy": importlib.metadata.version("numpy"),
         "networkx": importlib.metadata.version("networkx"),
+        "pandas": importlib.metadata.version("pandas"),
+        "python-dateutil": importlib.metadata.version("python-dateutil"),
         "scipy": importlib.metadata.version("scipy"),
+        "tzdata": importlib.metadata.version("tzdata"),
     }
     if actual != expected:
         raise SystemExit(f"sealed replay environment mismatch: expected={expected}, actual={actual}")
