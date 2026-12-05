@@ -44,6 +44,17 @@ def test_confirmatory_workflow_has_no_runtime_configuration_inputs():
     assert "M2B_APPROVED_SEAL_SHA" in workflow
     assert "M2B_STAGE1_V1_HELDOUT_MANIFEST_B64" in workflow
     assert "--require-hashes" in workflow
+    assert 'test "$GITHUB_RUN_ATTEMPT" -eq 1' in workflow
+    assert "gh api" in workflow
+    assert workflow.index("Reject a second confirmatory dispatch") < workflow.index("actions/checkout")
+    assert "m2b-confirmatory-result/rankings.json" not in workflow
+
+
+def test_confirmatory_runner_freezes_models_before_secret_access():
+    source = (SPIKE / "run_confirmatory.py").read_text()
+    assert source.index("fitted = fit_frozen_models(protocol, public)") < source.index(
+        '_required_environment("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64")'
+    )
 
 
 def test_confirmatory_fake_bundle_commitment_and_schema_fail_closed():
@@ -94,9 +105,11 @@ def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
     metrics = json.loads((output / "metrics.json").read_text())
     audit = json.loads((output / "audit.json").read_text())
     assert metrics["scope"] == "single_held_out_confirmatory_run"
-    assert metrics["verdict"] == "CONFIRMATORY_RESULT_REQUIRES_INDEPENDENT_REVIEW"
+    assert metrics["verdict"] in {"DEMONSTRATED", "NOT_DEMONSTRATED"}
     assert audit["bundle_commitment_sha256"] == fake_commitment
-    assert set(audit["result_hashes"]) == {"metrics.json", "rankings.json"}
+    assert set(audit["result_hashes"]) == {"metrics.json"}
+    assert not (output / "rankings.json").exists()
+    assert (output / "provenance.json").is_file()
 
 
 def test_confirmatory_rerun_fails_before_secret_access(monkeypatch):

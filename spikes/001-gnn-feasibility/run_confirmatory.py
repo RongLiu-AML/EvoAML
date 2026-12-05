@@ -16,7 +16,7 @@ from pathlib import Path
 import subprocess
 
 from gnn_spike.canonical import canonical_bytes, sha256_file, write_canonical
-from gnn_spike.experiment import run_confirmatory
+from gnn_spike.experiment import fit_frozen_models, run_confirmatory
 
 
 ROOT = Path(__file__).resolve().parent
@@ -78,10 +78,9 @@ def _decode_bundle(encoded, expected_commitment):
 
 def _write_results(output, approved_sha, bundle_commitment, protocol, results):
     """Write the same review-only artifact set for protected and fake-fixture runs."""
-    metrics, rankings, tensor_hashes, graph_hashes = results
+    metrics, _rankings, tensor_hashes, graph_hashes = results
     output.mkdir(parents=False, exist_ok=False)
     write_canonical(output / "metrics.json", metrics)
-    write_canonical(output / "rankings.json", rankings)
     write_canonical(output / "audit.json", {
         "approved_seal_sha": approved_sha,
         "bundle_commitment_sha256": bundle_commitment,
@@ -90,8 +89,12 @@ def _write_results(output, approved_sha, bundle_commitment, protocol, results):
         "protocol_version": protocol["protocol_version"],
         "result_hashes": {
             "metrics.json": sha256_file(output / "metrics.json"),
-            "rankings.json": sha256_file(output / "rankings.json"),
         },
+    })
+    write_canonical(output / "provenance.json", {
+        "github_run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT", "fixture"),
+        "github_run_id": os.environ.get("GITHUB_RUN_ID", "fixture"),
+        "protocol_version": protocol["protocol_version"],
     })
 
 
@@ -103,6 +106,9 @@ def main():
     approved_sha = _required_environment("M2B_APPROVED_SEAL_SHA")
     _verify_preregistration(approved_sha)
     public = json.loads((ROOT / "public-split-manifest.json").read_text())
+    protocol = json.loads((ROOT / "protocol.json").read_text())
+    # Freeze all trained states and early-stopping choices before secret access.
+    fitted = fit_frozen_models(protocol, public)
     bundle = _decode_bundle(
         _required_environment("M2B_STAGE1_V1_HELDOUT_MANIFEST_B64"),
         public["withheld_full_test_manifest_sha256"],
@@ -114,9 +120,8 @@ def main():
     if private_identity != public_identity or any(set(item) != {"scenario_id", "scenario_family", "seed"} for item in bundle["test"]):
         raise RuntimeError("custodian test manifest does not match the frozen public manifest")
 
-    protocol = json.loads((ROOT / "protocol.json").read_text())
     manifest = {"train": public["train"], "validation": public["validation"], "test_public": public["test_public"], "test": bundle["test"]}
-    results = run_confirmatory(protocol, manifest)
+    results = run_confirmatory(protocol, manifest, fitted=fitted)
     output = Path(os.environ.get("GITHUB_WORKSPACE", ROOT)) / "m2b-confirmatory-result"
     _write_results(
         output,
