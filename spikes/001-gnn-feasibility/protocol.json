@@ -85,6 +85,10 @@
     "mean_recall_at_k_improvement_minimum": 0.0,
     "recall_at_k_ci_lower_minimum": -0.02,
     "require_all_motif_families_defined": true
+    ,"require_reproducibility_controls": true
+    ,"require_leakage_controls": true
+    ,"require_resource_controls": true
+    ,"require_safety_controls": true
   },
   "rankings_output": {
     "candidate_ids": ["gnn", "networkx_baseline"],

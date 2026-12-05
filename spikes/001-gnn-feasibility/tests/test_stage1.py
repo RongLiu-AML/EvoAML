@@ -47,12 +47,16 @@ def test_confirmatory_workflow_has_no_runtime_configuration_inputs():
     assert 'test "$GITHUB_RUN_ATTEMPT" -eq 1' in workflow
     assert 'gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs"' in workflow
     assert 'ref="refs/tags/m2b-stage2-v1-consumed"' in workflow
-    assert workflow.index("Atomically consume the Stage 2 bundle") < workflow.index("actions/checkout")
+    assert 'approved_seal_sha=${GITHUB_SHA}' in workflow
+    assert "protocol_sha256=${protocol_hash}" in workflow
+    assert "bundle_commitment_sha256=${commitment}" in workflow
     gate_job = workflow.split("  consume-gate:", 1)[1].split("  confirmatory:", 1)[0]
     confirmatory_job = workflow.split("  confirmatory:", 1)[1]
     assert "environment:" not in gate_job
     assert "M2B_STAGE1_V1_HELDOUT_MANIFEST_B64" not in gate_job
     assert "secrets." not in gate_job
+    assert "actions/checkout" in gate_job
+    assert gate_job.index("actions/checkout") < gate_job.index("Atomically consume the Stage 2 bundle")
     assert "needs: consume-gate" in confirmatory_job
     assert "environment: m2b-stage1-v1-confirmatory" in confirmatory_job
     assert "M2B_STAGE1_V1_HELDOUT_MANIFEST_B64" in confirmatory_job
@@ -171,12 +175,17 @@ def test_confirmatory_fake_fixture_dry_run_writes_review_artifacts(tmp_path):
         "mean_pr_auc_improvement", "pr_auc_ci_lower",
         "mean_recall_at_k_improvement", "recall_at_k_ci_lower",
         "all_motif_families_defined",
+        "reproducibility_controls", "leakage_controls",
+        "resource_controls", "safety_controls",
+    }
+    assert {path.name for path in output.iterdir()} == {
+        "metrics.json", "rankings.json", "audit.json", "run-provenance.json"
     }
     serialized = "".join(
         (output / name).read_text()
         for name in ("metrics.json", "rankings.json", "audit.json", "run-provenance.json")
     )
-    for forbidden in ("scenario_id", "entity_id", "labels", "ranked_entities", "per_scenario", "graph_hashes"):
+    for forbidden in ("scenario_id", "entity_id", "labels", "ranked_entities", "per_scenario", "graph_hashes", '"seed"'):
         assert forbidden not in serialized
 
 

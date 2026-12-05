@@ -182,7 +182,7 @@ def main():
     _verify_bundle_identity(bundle, public)
 
     manifest = {"train": public["train"], "validation": public["validation"], "test_public": public["test_public"], "test": bundle["test"]}
-    results = run_confirmatory(protocol, manifest, fitted=fitted)
+    results = run_confirmatory(protocol, manifest, fitted=fitted, started=started)
     output = Path(os.environ.get("GITHUB_WORKSPACE", ROOT)) / "m2b-confirmatory-result"
     _write_results(
         output,

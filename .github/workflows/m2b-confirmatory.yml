@@ -13,15 +13,25 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Atomically consume the Stage 2 bundle
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" -eq 1
+          protocol_hash="$(sha256sum spikes/001-gnn-feasibility/protocol.json | cut -d' ' -f1)"
+          commitment="$(python -c 'import json; print(json.load(open("spikes/001-gnn-feasibility/public-split-manifest.json"))["withheld_full_test_manifest_sha256"])')"
+          tag_sha="$(gh api --method POST "repos/${GITHUB_REPOSITORY}/git/tags" \
+            -f tag="m2b-stage2-v1-consumed" \
+            -f message="approved_seal_sha=${GITHUB_SHA}\nprotocol_sha256=${protocol_hash}\nbundle_commitment_sha256=${commitment}" \
+            -f object="$GITHUB_SHA" -f type="commit" \
+            --jq .sha)"
           gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
             -f ref="refs/tags/m2b-stage2-v1-consumed" \
-            -f sha="$GITHUB_SHA"
+            -f sha="$tag_sha"
 
   confirmatory:
     needs: consume-gate
