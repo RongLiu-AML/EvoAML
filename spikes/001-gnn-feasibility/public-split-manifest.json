@@ -44,6 +44,6 @@
     {"scenario_id":"test-pass-00","scenario_family":"cross_sector_pass_through"},
     {"scenario_id":"test-pass-01","scenario_family":"cross_sector_pass_through"}
   ],
-  "withheld_full_test_manifest_sha256": null,
-  "custodian_state": "COMMITMENT_REQUIRED_BEFORE_PREREGISTRATION_SEAL"
+  "withheld_full_test_manifest_sha256": "a99e23823881d024838f68f0b97b278e210031c423e49ce64fe9e4b0c468f4ab",
+  "custodian_state": "COMMITTED_AND_WITHHELD_PENDING_PREREGISTRATION_APPROVAL"
 }

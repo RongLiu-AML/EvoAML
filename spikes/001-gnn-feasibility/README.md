@@ -18,6 +18,6 @@ python spikes/001-gnn-feasibility/compare_replays.py /tmp/m2-run-a /tmp/m2-run-b
 python -m pytest -q spikes/001-gnn-feasibility/tests
 ```
 
-`preregistration.json` remains deliberately unsealed until the independent test
-custodian supplies the opaque SHA-256 commitment for the withheld full test
-manifest. A developer-generated placeholder is not an acceptable commitment.
+The public manifest contains only the independent custodian's opaque SHA-256
+commitment. Held-out seeds, graphs, and truth remain inaccessible until this
+specific preregistration commit receives independent approval.

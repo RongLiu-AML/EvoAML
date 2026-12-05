@@ -1,0 +1,22 @@
+{
+  "protocol_version": "m2b-stage1-v1",
+  "qualification_scope": "validation_replay_only",
+  "stable_artifacts_byte_identical": true,
+  "replay_a": {
+    "deterministic-hashes.json": "befdb47438c9292e4c691912d3f21da9554fc7935d4fedcc89cf8d14ed543997",
+    "metrics.json": "550c17daf93e23a0fe4a2c9c00a2e00b17000fa078976921020b096f56837a22",
+    "preregistration.json": "00c1a8759a4b690671550f827ba9fecbb7f4d46c37ac0e2bb2313a5b2e57a27b",
+    "public-split-manifest.json": "7627c1adf5784190dc11c7a4ba318096bf97f4982589eb1b91c0f24d31f841c0",
+    "rankings.json": "ce25bef9531e8273df4e18dfcd9571c8a827e5ba4a16c68d13c8f6b555b20cb1"
+  },
+  "replay_b": {
+    "deterministic-hashes.json": "befdb47438c9292e4c691912d3f21da9554fc7935d4fedcc89cf8d14ed543997",
+    "metrics.json": "550c17daf93e23a0fe4a2c9c00a2e00b17000fa078976921020b096f56837a22",
+    "preregistration.json": "00c1a8759a4b690671550f827ba9fecbb7f4d46c37ac0e2bb2313a5b2e57a27b",
+    "public-split-manifest.json": "7627c1adf5784190dc11c7a4ba318096bf97f4982589eb1b91c0f24d31f841c0",
+    "rankings.json": "ce25bef9531e8273df4e18dfcd9571c8a827e5ba4a16c68d13c8f6b555b20cb1"
+  },
+  "volatile_provenance_separate": true,
+  "held_out_bundle_accessed": false,
+  "confirmatory_workflow_run": false
+}
