@@ -1,7 +1,6 @@
 {
   "protocol_version": "m2b-stage1-v1",
   "status": "SEALED_AWAITING_INDEPENDENT_APPROVAL",
-  "implementation_commit": "4bbcd4178a427b3007f371783532f3c3815b4501",
   "baseline": {
     "base_commit": "e8b243982d0a30b71e147513ca1820988203f7a9",
     "minimum_score": 0.0,
@@ -72,23 +71,12 @@
   },
   "metrics": {
     "primary": ["entity_average_precision", "recall_at_true_positive_count"],
-    "secondary": [
-      "roc_auc",
-      "precision_at_true_positive_count",
-      "ndcg_at_true_positive_count",
-      "recovered_motif_entity_overlap",
-      "exact_motif_recovery"
-    ],
+    "secondary_metrics": [],
     "ties": "descending_score_then_entity_id",
     "undefined": "fail_closed_for_primary_scenario",
     "aggregation": "mean_across_five_training_seeds_within_scenario_then_paired_scenario_difference",
-    "clustering": {
-      "algorithm": "top_k_induced_undirected_connected_components",
-      "k": "true_positive_entity_count",
-      "selected_component": "largest_then_lexicographically_smallest_entity_tuple",
-      "overlap": "intersection_over_true_motif_entity_count",
-      "exact_recovery": "selected_component_equals_true_positive_entity_set"
-    }
+    "clustering": "none",
+    "stage2_extension_policy": "clustering_and_secondary_metrics_must_remain_disabled_for_this_protocol"
   },
   "resources": {
     "cpu_threads": 1,

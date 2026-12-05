@@ -17,6 +17,8 @@ seeds, graphs, and truth remain custodian-held.
 
 The generator, common-feature GNN, baseline wrapper, paired scenario bootstrap,
 artifact hashing, and volatile provenance separation execute deterministically.
+This protocol deliberately freezes clustering as `none` and secondary metrics
+as an empty list; Stage 2 may not add either after held-out release.
 
 ## What failed or surprised us
 
