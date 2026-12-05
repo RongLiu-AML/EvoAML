@@ -1,7 +1,7 @@
 {
   "protocol_version": "m2b-stage1-v1",
   "status": "SEALED_AWAITING_INDEPENDENT_APPROVAL",
-  "implementation_commit": "c1eff1d9616e4cc6012cabceafc5b811930ba1af",
+  "implementation_commit": "d0ca714ce51c04ca805efe60518f300c2ad1ca73",
   "baseline": {
     "base_commit": "e8b243982d0a30b71e147513ca1820988203f7a9",
     "minimum_score": 0.0,
