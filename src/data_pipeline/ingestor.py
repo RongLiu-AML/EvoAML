@@ -1,5 +1,6 @@
 import json
 import os
+from src.data_pipeline.validation import validate_transactions
 
 class MultiSourceIngestor:
     """
@@ -25,19 +26,22 @@ class MultiSourceIngestor:
         with open(file_path, 'r') as f:
             data = json.load(f)
         
+        if not isinstance(data, list):
+            raise ValueError("JSON transaction data must be a list")
+
         normalized = []
         for record in data:
             # Normalize fields
             normalized_record = {
                 'sender': record.get('sender', record.get('from')),
                 'receiver': record.get('receiver', record.get('to')),
-                'amount': float(record.get('amount', 0)),
+                'amount': record.get('amount'),
                 'sector': record.get('sector', 'General'),
                 'timestamp': record.get('timestamp')
             }
             normalized.append(normalized_record)
         
-        return normalized
+        return validate_transactions(normalized)
     
     def get_supported_formats(self):
         """Return list of supported file formats."""

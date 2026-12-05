@@ -1,6 +1,4 @@
 import numpy as np
-import pandas as pd
-from collections import deque
 
 class TemporalAnalyzer:
     """
@@ -23,14 +21,16 @@ class TemporalAnalyzer:
         Returns:
             dict with evolution analysis results
         """
-        if not historical_data:
+        if historical_data is None or len(historical_data) == 0:
             return {"error": "No historical data provided"}
             
         # Convert to numpy array
         if isinstance(historical_data, list):
             data = np.array(historical_data, dtype=float)
         else:
-            data = historical_data
+            data = np.asarray(historical_data, dtype=float)
+        if not np.all(np.isfinite(data)):
+            raise ValueError("historical data must contain only finite numbers")
             
         # Calculate rolling statistics
         results = self._sliding_window_analysis(data)
@@ -80,10 +80,10 @@ class TemporalAnalyzer:
         mean_val = np.mean(data)
         recent_mean = np.mean(data[-10:]) if len(data) >= 10 else mean_val
         
-        if recent_mean > mean_val * 1.5:
+        if mean_val > 0 and recent_mean > mean_val * 1.5:
             mutation_type = "Velocity Acceleration"
             confidence = min(0.7 + (recent_mean / mean_val - 1), 0.95)
-        elif recent_mean < mean_val * 0.5:
+        elif mean_val > 0 and recent_mean < mean_val * 0.5:
             mutation_type = "Volume Reduction (Potential Integration)"
             confidence = 0.75
         elif len(anomalies) > 3:

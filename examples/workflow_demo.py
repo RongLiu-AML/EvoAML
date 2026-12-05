@@ -20,7 +20,10 @@ from src.core_engine.graph_tracker import GraphTracker
 from src.core_engine.temporal_pattern import TemporalAnalyzer
 from src.compliance_adapter.bsa_sar_generator import BSASARGenerator
 
-def generate_synthetic_data(n_transactions=100):
+DEMO_SEED = 20261205
+
+
+def generate_synthetic_data(n_transactions=100, seed=DEMO_SEED):
     """Generate synthetic transaction data for demo."""
     import random
     import datetime
@@ -28,24 +31,27 @@ def generate_synthetic_data(n_transactions=100):
     sectors = ['Energy', 'Logistics', 'Manufacturing', 'Finance', 'Retail']
     entities = [f"Entity_{i:03d}" for i in range(1, 21)]
     
+    rng = random.Random(seed)
     transactions = []
     base_date = datetime.datetime(2024, 1, 1)
     
     for i in range(n_transactions):
-        sender = random.choice(entities)
-        receiver = random.choice([e for e in entities if e != sender])
+        sender = rng.choice(entities)
+        receiver = rng.choice([e for e in entities if e != sender])
         
         transactions.append({
             'sender': sender,
             'receiver': receiver,
-            'amount': random.randint(1000, 100000),
-            'sector': random.choice(sectors),
-            'timestamp': (base_date + datetime.timedelta(days=random.randint(0, 180))).isoformat()
+            'amount': rng.randint(1000, 100000),
+            'sector': rng.choice(sectors),
+            'timestamp': (base_date + datetime.timedelta(days=rng.randint(0, 180))).isoformat()
         })
     
     return transactions
 
 def main():
+    import numpy as np
+    rng = np.random.default_rng(DEMO_SEED)
     print("=" * 60)
     print("EvoAML Workflow Demo")
     print("=" * 60)
@@ -76,9 +82,8 @@ def main():
     # Simulate historical data for each anomaly
     temporal_results = []
     for anomaly in anomalies[:3]:  # Analyze top 3
-        import numpy as np
         # Generate realistic historical pattern with occasional spikes
-        history = np.random.lognormal(10, 1, 50).tolist()
+        history = rng.lognormal(10, 1, 50).tolist()
         history[-5:] = [h * 2.5 for h in history[-5:]]  # Add spike
         
         result = analyzer.analyze_behavior_evolution(anomaly['entity_id'], history)

@@ -3,8 +3,8 @@
 ## Status
 
 EvoAML is a research demonstration prototype. The checked-in modules implement
-deterministic algorithms only where explicitly stated below; the overall demo
-is currently non-deterministic because its synthetic generators are unseeded.
+deterministic algorithms only where explicitly stated below; the synthetic
+demo uses a fixed local random seed to provide repeatable smoke-test output.
 No component is a validated AML model, regulatory-grade control, standard
 FinCEN SAR implementation, or filing integration.
 
@@ -44,11 +44,13 @@ a fixed value. Neither value is a calibrated probability or filing threshold.
   of field aliases. It does not currently ingest CSV or databases despite the
   broader class description.
 - `src/data_pipeline/anonymizer.py` masks limited email patterns and hashes
-  account identifiers. Its fallback salt is not safe for operational use.
+  account identifiers only when a salt is explicitly supplied by argument or
+  environment configuration.
 
-The current boundary does not comprehensively validate identifiers, numeric
-finiteness or sign, timestamps, duplicates, currencies, schema versions, or
-provenance. M0-B owns fail-closed validation for the documented minimum input.
+The shared minimum boundary rejects empty identifiers and datasets, non-finite
+or negative amounts, and malformed ISO-8601 timestamps. It does not define
+duplicate, currency, timezone-normalization, schema-version, or provenance
+semantics.
 
 ### Graph analysis
 

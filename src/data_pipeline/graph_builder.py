@@ -1,6 +1,7 @@
 import networkx as nx
 import pandas as pd
 from collections import defaultdict
+from src.data_pipeline.validation import validate_transactions
 
 class HeterogeneousGraphBuilder:
     """
@@ -22,14 +23,17 @@ class HeterogeneousGraphBuilder:
             # If CSV path is provided, load it
             df = pd.read_csv(transactions)
             transactions = df.to_dict('records')
+
+        transactions = validate_transactions(transactions)
+        self.graph = nx.DiGraph()
             
         # Track sectors for entities
         sector_map = defaultdict(set)
         
         for tx in transactions:
-            sender = str(tx.get('sender', tx.get('from', 'UNKNOWN')))
-            receiver = str(tx.get('receiver', tx.get('to', 'UNKNOWN')))
-            amount = float(tx.get('amount', 0))
+            sender = tx['sender']
+            receiver = tx['receiver']
+            amount = tx['amount']
             sector = tx.get('sector', 'General')
             timestamp = tx.get('timestamp', None)
             

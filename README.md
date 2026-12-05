@@ -50,8 +50,8 @@ Run the synthetic workflow example with:
 python3 examples/workflow_demo.py
 ```
 
-The example uses random synthetic values and is not yet deterministic. See
-`examples/` for the current workflow source.
+The example uses a fixed seed so the same checked-in workflow produces stable
+synthetic values and output. See `examples/` for the current workflow source.
 
 ## Input contract
 
@@ -73,11 +73,10 @@ Entity_001,Entity_002,50000,Energy,2024-01-15
 Entity_003,Entity_001,25000,Finance,2024-01-16
 ```
 
-The current dashboard verifies the presence of required column names but does
-not yet enforce the complete validation needed for operational data. In
-particular, callers must not assume that empty identifiers, non-finite or
-negative amounts, malformed timestamps, duplicate records, currency semantics,
-or timezone semantics are rejected consistently.
+The shared prototype input boundary rejects empty datasets and identifiers,
+non-finite or negative amounts, and malformed ISO-8601 timestamps. It does not
+yet define duplicate handling, currencies, timezone normalization, schema
+versions, or provenance semantics.
 
 ## Data-safety boundary
 
@@ -86,15 +85,16 @@ or timezone semantics are rejected consistently.
   material, or other sensitive records to this prototype.
 - The repository does not provide access control, encryption, retention,
   deletion, audit logging, tenant isolation, or secure secret management.
-- `DataAnonymizer` is experimental. Its current default salt is not suitable for
-  protecting operational identifiers.
+- `DataAnonymizer` is experimental and refuses to hash identifiers unless the
+  caller supplies a salt explicitly or through `EVOAML_SALT`. Salt storage,
+  rotation, and access control remain the caller's responsibility.
 - Generated narratives and console/UI errors may expose supplied values; review
   the execution environment before processing any non-public data.
 
 ## Known gaps and next maintenance slice
 
-M0-A documents the prototype boundary. M0-B will establish a test and safety
-baseline without claiming analytical or regulatory validation. Its scope is:
+M0-A documents the prototype boundary. M0-B establishes a test and safety
+baseline without claiming analytical or regulatory validation. It includes:
 
 - deterministic synthetic examples;
 - unit and end-to-end smoke tests for the existing heuristic pipeline;
@@ -103,6 +103,13 @@ baseline without claiming analytical or regulatory validation. Its scope is:
 - explicit secure-salt handling for anonymization;
 - separated runtime and development dependencies; and
 - Python 3.11 and 3.12 continuous-integration checks.
+
+Install development/test dependencies and run the suite with:
+
+```bash
+python3 -m pip install -r requirements-dev.txt
+python3 -m pytest -q
+```
 
 GNNs, attention models, regulatory filing integration, and production hardening
 are future work and require separate contracts, evidence, and independent
