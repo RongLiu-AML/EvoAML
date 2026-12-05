@@ -9,11 +9,12 @@ from src.core_engine.graph_tracker import GraphTracker
 from src.core_engine.temporal_pattern import TemporalAnalyzer
 from src.compliance_adapter.bsa_sar_generator import BSASARGenerator
 from src.data_pipeline.graph_builder import HeterogeneousGraphBuilder
+from src.data_pipeline.validation import validate_transactions
 
 st.set_page_config(page_title="EvoAML Dashboard", layout="wide")
 
 st.title("EvoAML Dashboard")
-st.markdown("### Regulatory-Grade Anti-Money Laundering Detection System")
+st.markdown("### Research prototype for investigation prioritization")
 
 # Sidebar
 st.sidebar.header("Configuration")
@@ -29,22 +30,26 @@ use_demo = st.sidebar.checkbox("Use Demo Data", value=True)
 # Option 2: Upload CSV
 uploaded_file = st.sidebar.file_uploader("Or upload transaction CSV", type=['csv'])
 
-def generate_demo_data(n=50):
+DEMO_SEED = 20261205
+
+
+def generate_demo_data(n=50, seed=DEMO_SEED):
     """Generate synthetic transaction data for demo purposes."""
     import random
     sectors = ['Energy', 'Logistics', 'Manufacturing', 'Finance', 'Retail']
     entities = [f"Entity_{i:03d}" for i in range(1, 21)]
     
+    rng = random.Random(seed)
     transactions = []
     for i in range(n):
-        sender = random.choice(entities)
-        receiver = random.choice([e for e in entities if e != sender])
+        sender = rng.choice(entities)
+        receiver = rng.choice([e for e in entities if e != sender])
         transactions.append({
             'sender': sender,
             'receiver': receiver,
-            'amount': random.randint(1000, 100000),
-            'sector': random.choice(sectors),
-            'timestamp': f"2024-01-{random.randint(1, 28):02d}"
+            'amount': rng.randint(1000, 100000),
+            'sector': rng.choice(sectors),
+            'timestamp': f"2024-01-{rng.randint(1, 28):02d}"
         })
     return transactions
 
@@ -64,7 +69,7 @@ def load_csv_data(file):
             record['sector'] = 'General'
         if 'timestamp' not in record:
             record['timestamp'] = '2024-01-01'
-    return data
+    return validate_transactions(data)
 
 if st.button("Run Full Analysis", type="primary"):
     try:
@@ -95,11 +100,12 @@ if st.button("Run Full Analysis", type="primary"):
         # Step 4: Temporal analysis
         with st.spinner("Running temporal behavior analysis..."):
             import numpy as np
+            rng = np.random.default_rng(DEMO_SEED)
             analyzer = TemporalAnalyzer(window_size=10)
             temporal_results = []
             for anomaly in anomalies[:3]:
                 # Generate realistic historical pattern for demo
-                history = np.random.lognormal(10, 1, 30).tolist()
+                history = rng.lognormal(10, 1, 30).tolist()
                 history[-5:] = [h * 2.0 for h in history[-5:]]
                 result = analyzer.analyze_behavior_evolution(anomaly['entity_id'], history)
                 temporal_results.append(result)
@@ -125,13 +131,13 @@ if st.button("Run Full Analysis", type="primary"):
             st.metric("High Risk Entities", len(anomalies))
             st.metric("Detection Mode", detection_mode)
         
-        st.subheader("Top Suspicious Entities")
+        st.subheader("Top Entities for Human Review")
         st.dataframe(anomalies[:5] if anomalies else [], use_container_width=True)
         
-        st.subheader("Generated SAR Report")
-        st.text_area("SAR Narrative", report, height=300)
+        st.subheader("Investigation Support Summary")
+        st.text_area("Prototype Summary", report, height=300)
         
-        st.caption("EvoAML v1.0 | BSA/AMLA 2020 Compliant")
+        st.caption("Research prototype | Not a filing or compliance determination")
         
     except Exception as e:
         st.error(f"Error: {str(e)}")

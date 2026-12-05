@@ -1,7 +1,139 @@
-# EvoAML Technical Architecture
+# EvoAML Technical Architecture and Prototype Boundary
 
-## System Data Flow
-1. **Data Ingestion:** Transaction logs, KYC data, and cross-sector supply chain records are ingested into a heterogeneous graph structure.
-2. **Graph-Driven Monitor:** `graph_tracker.py` executes sub-graph isomorphism and anomaly detection to flag suspicious structural clusters.
-3. **Temporal Analyzer:** `temporal_pattern.py` evaluates the flagged entities over time to assess if their behavior matches known evolutionary paths of money laundering.
-4. **Compliance Adapter:** `bsa_sar_generator.py` extracts the critical nodes and temporal anomalies, formatting them into a standard FinCEN SAR template.
+## Status
+
+EvoAML is a research demonstration prototype. The checked-in modules implement
+deterministic algorithms only where explicitly stated below; the synthetic
+demo uses a fixed local random seed to provide repeatable smoke-test output.
+No component is a validated AML model, regulatory-grade control, standard
+FinCEN SAR implementation, or filing integration.
+
+## Current system flow
+
+```text
+synthetic records or uploaded CSV
+        |
+        v
+HeterogeneousGraphBuilder (NetworkX directed graph)
+        |
+        +--> GraphTracker (centrality/PageRank/count heuristics)
+        |
+        +--> TemporalAnalyzer (caller-supplied numeric history,
+        |                      sliding windows and z-scores)
+        |
+        v
+BSASARGenerator (demonstration text or Python dictionary)
+        |
+        v
+Streamlit display or workflow-demo stdout
+```
+
+The graph and temporal paths are invoked sequentially by the demo. There is no
+implemented learned fusion model. `app.py` currently chooses one temporal
+confidence value as a demonstration report score; the workflow example passes
+a fixed value. Neither value is a calibrated probability or filing threshold.
+
+## Module contracts
+
+### Data pipeline
+
+- `src/data_pipeline/graph_builder.py` converts transaction dictionaries or a
+  CSV path into a NetworkX `DiGraph`. Repeated sender/receiver pairs are
+  aggregated by amount and count.
+- `src/data_pipeline/ingestor.py` reads JSON records and normalizes a small set
+  of field aliases. It does not currently ingest CSV or databases despite the
+  broader class description.
+- `src/data_pipeline/anonymizer.py` masks limited email patterns and hashes
+  account identifiers only when a salt is explicitly supplied by argument or
+  environment configuration.
+
+The shared minimum boundary rejects empty identifiers and datasets, non-finite
+or negative amounts, and malformed ISO-8601 timestamps. It does not define
+duplicate, currency, timezone-normalization, schema-version, or provenance
+semantics.
+
+### Graph analysis
+
+`src/core_engine/graph_tracker.py` ranks graph nodes using NetworkX degree
+centrality, weighted PageRank, and degree-count thresholds. It does not contain
+a GNN, embeddings, subgraph isomorphism, a trained anomaly detector, or
+validated typology classifier. Returned risk scores are rule sums, not
+probabilities.
+
+### Temporal analysis
+
+`src/core_engine/temporal_pattern.py` calculates sliding-window means, standard
+deviations, and z-scores over numeric sequences. It applies heuristic labels
+based on recent means and anomaly counts. It does not implement attention,
+sequence learning, model fitting, or validated behavioral typologies.
+
+### Demonstration report adapter
+
+`src/compliance_adapter/bsa_sar_generator.py` formats a short narrative or
+returns a Python dictionary. The name is historical: its output is not a
+standard FinCEN SAR form, is not XML, has not been validated for e-filing, and
+must not be submitted without an authorized human investigation and separate
+filing process.
+
+The adapter must be treated as presentation-only. It does not decide that
+activity is suspicious, make a legal or compliance conclusion, or determine
+whether a SAR should be filed.
+
+## Execution surfaces
+
+- `streamlit run app.py` starts the demonstration dashboard after dependencies
+  are installed.
+- `python3 examples/workflow_demo.py` runs the synthetic terminal example.
+- There is currently no installed package, stable CLI, service API, container,
+  supported deployment topology, or compatibility guarantee.
+
+Both execution surfaces import modules through the repository root. They are
+development demonstrations, not deployment interfaces.
+
+## Data and security boundary
+
+Only synthetic or explicitly authorized, de-identified data is in scope. The
+prototype provides no access control, encryption, secret store, retention or
+deletion enforcement, immutable audit trail, tenant isolation, monitoring, or
+incident-response integration. Direct identifiers, credentials, SAR material,
+and production customer data are out of scope.
+
+Generated narratives may include supplied identifiers. The anonymizer now
+requires an explicit non-empty salt, but this prototype does not manage salt
+generation, storage, access, or rotation. These limitations must be resolved
+and independently reviewed before any expansion of the data scope.
+
+## Missing capabilities
+
+The current repository does not provide:
+
+- comprehensive schema and semantic validation beyond the M0-B minimum;
+- operational privacy, penetration, load, or security testing;
+- GNN or attention-model training, evaluation, or inference;
+- calibrated scoring, model validation, explainability evidence, or drift
+  monitoring;
+- case workflow, investigator disposition, or human approval records;
+- standard SAR fields, XML generation, e-filing, or regulator integration; or
+- production packaging, deployment, observability, or operational controls.
+
+## M0-B test and safety baseline
+
+M0-B hardens the existing heuristic prototype without introducing or claiming
+a new analytical model. Its implemented baseline is:
+
+1. Seed every synthetic generator and freeze a repeatable smoke fixture.
+2. Add unit tests for ingestion, graph aggregation and scoring, temporal edge
+   cases, anonymization, and demonstration report behavior.
+3. Add an end-to-end smoke test that produces stable, non-regulatory output.
+4. Reject empty entities, empty datasets, non-finite or negative amounts, and
+   malformed timestamps at the shared input boundary.
+5. Require explicit secure salt configuration for identifier hashing and avoid
+   exposing sensitive values in expected errors.
+6. Separate runtime and test dependencies and run the suite on Python 3.11 and
+   3.12 in CI.
+7. Preserve the human-review and non-compliance boundaries in user-visible
+   output.
+
+Passing M0-B demonstrates only that the documented prototype behaves
+consistently at its current boundary. It does not validate AML effectiveness,
+fairness, legal compliance, or suitability for operational deployment.

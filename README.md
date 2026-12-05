@@ -1,53 +1,125 @@
-# EvoAML: Evolutionary Anti-Money Laundering RegTech Framework
+# EvoAML: Evolutionary Anti-Money Laundering Research Prototype
 
 [English](README.md) | [中文](README_zh.md)
 
-## Overview
-EvoAML is an open-source RegTech framework designed to bridge the gap between advanced AI research and practical anti-money laundering compliance. It provides a modular pipeline for detecting complex money laundering patterns across cross-industry financial networks.
+## Status and scope
 
-## Core Architecture
-EvoAML integrates multiple detection methodologies to provide comprehensive coverage:
+EvoAML is an early research and demonstration prototype for exploring graph and
+temporal signals in transaction data. It is not a production monitoring system,
+a validated model, a regulatory-grade control, or a filing system. Its outputs
+support investigation prioritization only. They do not establish suspicious
+activity, make a legal or compliance determination, or decide whether a
+Suspicious Activity Report (SAR) should be filed.
 
-1. **Graph-Driven Cross-Industry Tracking** [In Progress] 
-   *Uses graph-based analysis to trace financial flows across supply chains and multi-sector networks.*
+An authorized compliance professional must review the source data, supporting
+evidence, model limitations, and applicable law before taking any action.
 
-2. **Temporal Evolution Analysis** [In Progress]
-   *Applies time-series analysis to identify evolving behavioral patterns indicative of laundering.*
+## Current implementation
 
-3. **AMLA 2020 Compliance Engine** [Implemented]
-   *Translates detection results into standardized BSA-compliant SAR (Suspicious Activity Report) narratives.*
+The checked-in prototype currently provides:
 
-## Quick Start
-1. Install dependencies: `pip install -r requirements.txt`
-2. Run the dashboard: `streamlit run app.py`
-3. See `examples/` for algorithmic workflows.
+1. **Transaction graph construction** using a NetworkX directed graph.
+2. **Graph heuristics** using degree centrality, weighted PageRank, and
+   transaction-count rules to rank entities for review.
+3. **Temporal heuristics** using sliding-window summary statistics and z-score
+   thresholds over caller-supplied numeric histories.
+4. **Demonstration text output** that summarizes graph and temporal results.
+5. **A Streamlit demonstration UI** and a command-line workflow example built
+   from synthetic or user-supplied CSV data.
 
-## Roadmap
-- **Phase 1:** Foundation & Compliance Architecture ✅
-- **Phase 2:** Data Ingestion & Preprocessing ✅
-- **Phase 3:** Graph Tracking Module ✅
-- **Phase 4:** Temporal Analysis Module ✅
-- **Phase 5:** Compliance Engine ✅
-- **Phase 6:** Visualization & Release ✅
+The repository does not currently implement a graph neural network, dynamic
+self-attention, trained or validated risk model, calibrated score fusion,
+standard FinCEN SAR form, XML filing export, direct e-filing, case management,
+or automated filing decision.
 
-## Data Format
+## Quick start
 
-EvoAML accepts transaction data in CSV format. The following columns are required:
+Use an isolated Python environment. The current dependency list is intended for
+prototype evaluation and is not a reproducible production lock file.
 
-- `sender` (string): Source entity identifier
-- `receiver` (string): Destination entity identifier  
-- `amount` (float): Transaction amount in USD
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+streamlit run app.py
+```
 
-Optional columns:
-- `sector` (string): Industry sector (e.g., Energy, Finance, Logistics)
-- `timestamp` (string): Transaction date (ISO format preferred)
+Run the synthetic workflow example with:
 
-### Example CSV
+```bash
+python3 examples/workflow_demo.py
+```
+
+The example uses a fixed seed so the same checked-in workflow produces stable
+synthetic values and output. See `examples/` for the current workflow source.
+
+## Input contract
+
+The dashboard accepts transaction data in CSV format with these required
+columns:
+
+- `sender` (string): source entity identifier;
+- `receiver` (string): destination entity identifier; and
+- `amount` (number): transaction amount.
+
+Optional columns are:
+
+- `sector` (string): industry-sector label; and
+- `timestamp` (string): transaction timestamp.
+
 ```csv
 sender,receiver,amount,sector,timestamp
 Entity_001,Entity_002,50000,Energy,2024-01-15
 Entity_003,Entity_001,25000,Finance,2024-01-16
-Entity_004,Entity_005,75000,Logistics,2024-01-17
 ```
 
-You can upload this CSV directly in the Streamlit dashboard to run the analysis on your own data.
+The shared prototype input boundary rejects empty datasets and identifiers,
+non-finite or negative amounts, and malformed ISO-8601 timestamps. It does not
+yet define duplicate handling, currencies, timezone normalization, schema
+versions, or provenance semantics.
+
+## Data-safety boundary
+
+- Use synthetic or explicitly authorized, de-identified data only.
+- Do not upload production customer data, direct identifiers, credentials, SAR
+  material, or other sensitive records to this prototype.
+- The repository does not provide access control, encryption, retention,
+  deletion, audit logging, tenant isolation, or secure secret management.
+- `DataAnonymizer` is experimental and refuses to hash identifiers unless the
+  caller supplies a salt explicitly or through `EVOAML_SALT`. Salt storage,
+  rotation, and access control remain the caller's responsibility.
+- Generated narratives and console/UI errors may expose supplied values; review
+  the execution environment before processing any non-public data.
+
+## Known gaps and next maintenance slice
+
+M0-A documents the prototype boundary. M0-B establishes a test and safety
+baseline without claiming analytical or regulatory validation. It includes:
+
+- deterministic synthetic examples;
+- unit and end-to-end smoke tests for the existing heuristic pipeline;
+- fail-closed validation for empty entities, empty datasets, invalid amounts,
+  and malformed timestamps;
+- explicit secure-salt handling for anonymization;
+- separated runtime and development dependencies; and
+- Python 3.11 and 3.12 continuous-integration checks.
+
+Install development/test dependencies and run the suite with:
+
+```bash
+python3 -m pip install -r requirements-dev.txt
+python3 -m pytest -q
+```
+
+GNNs, attention models, regulatory filing integration, and production hardening
+are future work and require separate contracts, evidence, and independent
+review.
+
+## Documentation
+
+- [Technical architecture and boundaries](docs/evo_architecture.md)
+- [Development phases and actual status](docs/planning/development_phases.md)
+- [BSA/AMLA research mapping](docs/bsa_amla_2020_mapping.md)
+
+The regulatory mapping is contextual research material. It is not evidence of
+legal compliance, control effectiveness, or filing compatibility.

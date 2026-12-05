@@ -1,8 +1,34 @@
 # EvoAML Phased Development Plan
 
+## Status interpretation
+
+This file is a forward-looking research plan, not a record that all listed
+capabilities are implemented. As of M0-A, the repository contains a runnable
+heuristic demonstration: NetworkX centrality/PageRank rules, sliding-window
+statistics, demonstration narrative text, and a Streamlit UI. It does not yet
+contain the GNN, dynamic self-attention, standard FinCEN SAR/e-filing support,
+production deployment controls, or validation evidence described as objectives
+below.
+
+The phase headings and deliverables describe intended work. A phase is complete
+only after its contract, implementation, automated tests, limitations, and
+independent review evidence agree. The earlier README completion markers are
+superseded by the status in this section and the repository's test evidence.
+
+Current maintenance sequence:
+
+1. **M0-A — prototype boundary documentation:** define truthful capability,
+   input, data-safety, human-review, and non-compliance boundaries.
+2. **M0-B — test and safety baseline:** deterministic examples, minimum
+   fail-closed input validation, secure salt configuration, unit/end-to-end
+   tests, dependency separation, and Python 3.11/3.12 CI.
+
+M0-A and M0-B do not complete Phases 3–6. New analytical or regulatory claims
+require separate design, implementation, validation, and review work.
+
 This document outlines the detailed 6-phase strategic roadmap for developing the EvoAML RegTech Framework. Each phase is designed to incrementally bridge the gap between advanced AML typologies (graph & temporal modeling) and FinCEN (BSA/AMLA 2020) compliance standards.
 
-## Phase 1: Foundation & Compliance Architecture (Completed)
+## Phase 1: Foundation & Compliance Architecture (Initial scaffold complete)
 **Objective:** Establish the repository structure, define the regulatory mapping, and scaffold the core modules.
 *   **Tasks:**
     *   Initialize Git repository with branch protection and CI/CD stubs.

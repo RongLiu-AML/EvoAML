@@ -8,8 +8,10 @@ class DataAnonymizer:
     Implements one-way hashing for secure ID mapping.
     """
     def __init__(self, salt=None):
-        # Use env var if available, otherwise generate from machine ID
-        self.salt = salt or os.environ.get('EVOAML_SALT', 'default_salt_2024')
+        candidate = salt if salt is not None else os.environ.get('EVOAML_SALT')
+        if not isinstance(candidate, str) or not candidate.strip():
+            raise ValueError("an explicit anonymization salt is required")
+        self.salt = candidate.strip()
 
     def mask_pii(self, text):
         """Mask explicit PII like emails or SSNs."""
@@ -23,5 +25,6 @@ class DataAnonymizer:
         Irreversibly hash account IDs for privacy compliance.
         Uses SHA-256 with salt.
         """
-        if not account_id: return None
-        return hashlib.sha256(f"{account_id}{self.salt}".encode()).hexdigest()
+        if not account_id:
+            return None
+        return hashlib.sha256(f"{self.salt}:{account_id}".encode()).hexdigest()
