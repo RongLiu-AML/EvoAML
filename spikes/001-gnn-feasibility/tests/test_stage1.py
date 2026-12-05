@@ -5,7 +5,9 @@ import base64
 import hashlib
 import json
 import os
+import stat
 import threading
+import textwrap
 
 import numpy as np
 import pytest
@@ -146,6 +148,104 @@ def test_atomic_unique_ref_concurrent_first_consumption_has_one_winner():
         contender.join()
     assert sorted(outcomes) == ["closed", "won"]
     assert refs == {"consumed": "existing-approved-tag-object"}
+
+
+def _workflow_consume_script():
+    workflow = (SPIKE.parents[1] / ".github/workflows/m2b-confirmatory.yml").read_text()
+    block = workflow.split("        run: |\n", 1)[1].split("\n\n  confirmatory:", 1)[0]
+    return textwrap.dedent(block)
+
+
+def _fake_gh(tmp_path, mode="success"):
+    protocol = (SPIKE / "protocol.json").read_bytes()
+    manifest = (SPIKE / "public-split-manifest.json").read_bytes()
+    commitment = json.loads(manifest)["withheld_full_test_manifest_sha256"]
+    protocol_hash = hashlib.sha256(protocol).hexdigest()
+    approved_sha, tag_sha = "a" * 40, "b" * 40
+    message = "\n".join([
+        f"approved_seal_sha={approved_sha}",
+        f"protocol_sha256={protocol_hash}",
+        f"bundle_commitment_sha256={commitment}",
+    ])
+    if mode == "tampered_metadata":
+        message += "\nunexpected_field=not-approved"
+    fixture = tmp_path / "fixture.json"
+    fixture.write_text(json.dumps({
+        "approved_sha": approved_sha,
+        "tag_sha": tag_sha,
+        "message": message,
+        "protocol": base64.b64encode(protocol).decode(),
+        "manifest": base64.b64encode(manifest).decode(),
+        "mode": mode,
+        "state": str(tmp_path / "consumed"),
+    }))
+    executable = tmp_path / "gh"
+    executable.write_text("""#!/usr/bin/env python3
+import json, os, sys
+fixture = json.load(open(os.environ["FAKE_GH_FIXTURE"]))
+args = sys.argv[1:]
+path = next((arg for arg in args if arg.startswith("repos/")), "")
+if "--method" in args:
+    mode = fixture["mode"]
+    if mode != "success":
+        print(mode, file=sys.stderr)
+        raise SystemExit(1)
+    try:
+        fd = os.open(fixture["state"], os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, fixture["tag_sha"].encode()); os.close(fd)
+    except FileExistsError:
+        print("HTTP 422 reference already exists", file=sys.stderr)
+        raise SystemExit(1)
+elif "ref/tags/m2b-stage2-v1-approved" in path:
+    print(fixture["tag_sha"] if "--jq" in args else json.dumps({"object": {"sha": fixture["tag_sha"]}}))
+elif "/git/tags/" in path:
+    print(json.dumps({"object": {"type": "commit", "sha": fixture["approved_sha"]}, "message": fixture["message"]}))
+elif "protocol.json" in path:
+    content = fixture["protocol"]
+    if fixture["mode"] == "tampered_protocol": content = content[:-4] + "AAAA"
+    print(content)
+elif "public-split-manifest.json" in path:
+    content = fixture["manifest"]
+    if fixture["mode"] == "tampered_manifest": content = content[:-4] + "AAAA"
+    print(content)
+else:
+    raise SystemExit("unexpected gh invocation: " + repr(args))
+""")
+    executable.chmod(executable.stat().st_mode | stat.S_IXUSR)
+    environment = os.environ.copy()
+    environment.update({
+        "PATH": f"{tmp_path}:{environment['PATH']}",
+        "FAKE_GH_FIXTURE": str(fixture),
+        "GITHUB_REPOSITORY": "owner/repo",
+        "GITHUB_SHA": approved_sha,
+        "GITHUB_RUN_ATTEMPT": "1",
+        "WORKFLOW_REF": "owner/repo/.github/workflows/m2b-confirmatory.yml@refs/heads/main",
+        "REF_PROTECTED": "true",
+    })
+    return environment, fixture
+
+
+def test_workflow_production_create_ref_has_one_concurrent_winner(tmp_path):
+    environment, _fixture = _fake_gh(tmp_path)
+    contenders = [subprocess.Popen(["bash", "-c", _workflow_consume_script()], env=environment) for _ in range(2)]
+    assert sorted(contender.wait() for contender in contenders) == [0, 1]
+    assert (tmp_path / "consumed").read_text() == "b" * 40
+
+
+@pytest.mark.parametrize("mode", ["HTTP 422", "HTTP 401", "HTTP 403", "HTTP 500", "network timeout"])
+def test_workflow_create_ref_api_failures_are_closed_without_consumption(tmp_path, mode):
+    environment, _fixture = _fake_gh(tmp_path, mode)
+    result = subprocess.run(["bash", "-c", _workflow_consume_script()], env=environment)
+    assert result.returncode != 0
+    assert not (tmp_path / "consumed").exists()
+
+
+@pytest.mark.parametrize("mode", ["tampered_metadata", "tampered_protocol", "tampered_manifest"])
+def test_workflow_recomputed_identity_rejects_tampered_approved_files(tmp_path, mode):
+    environment, fixture = _fake_gh(tmp_path, mode)
+    result = subprocess.run(["bash", "-c", _workflow_consume_script()], env=environment)
+    assert result.returncode != 0
+    assert not (tmp_path / "consumed").exists()
 
 
 def test_consumption_record_rejects_tampered_metadata(monkeypatch):
