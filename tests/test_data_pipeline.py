@@ -35,6 +35,25 @@ def test_anonymizer_requires_explicit_salt(monkeypatch):
         DataAnonymizer()
 
 
+@pytest.mark.parametrize("salt", ["", "   ", 123, False])
+def test_anonymizer_rejects_invalid_argument_salt(salt, monkeypatch):
+    monkeypatch.setenv("EVOAML_SALT", "valid-environment-secret")
+    with pytest.raises(ValueError, match="explicit anonymization salt"):
+        DataAnonymizer(salt)
+
+
+@pytest.mark.parametrize("salt", ["", "   "])
+def test_anonymizer_rejects_invalid_environment_salt(salt, monkeypatch):
+    monkeypatch.setenv("EVOAML_SALT", salt)
+    with pytest.raises(ValueError, match="explicit anonymization salt"):
+        DataAnonymizer()
+
+
+def test_anonymizer_accepts_environment_salt(monkeypatch):
+    monkeypatch.setenv("EVOAML_SALT", "environment-specific-secret")
+    assert DataAnonymizer().hash_account_id("account-1")
+
+
 def test_anonymizer_is_stable_and_salt_specific():
     first = DataAnonymizer("deployment-specific-secret").hash_account_id("account-1")
     second = DataAnonymizer("deployment-specific-secret").hash_account_id("account-1")

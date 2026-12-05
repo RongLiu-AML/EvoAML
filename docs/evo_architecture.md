@@ -98,28 +98,28 @@ deletion enforcement, immutable audit trail, tenant isolation, monitoring, or
 incident-response integration. Direct identifiers, credentials, SAR material,
 and production customer data are out of scope.
 
-Errors and generated narratives may include supplied values. The anonymizer's
-default salt is unsuitable for operational identifiers. These limitations must
-be resolved and independently reviewed before any expansion of the data scope.
+Generated narratives may include supplied identifiers. The anonymizer now
+requires an explicit non-empty salt, but this prototype does not manage salt
+generation, storage, access, or rotation. These limitations must be resolved
+and independently reviewed before any expansion of the data scope.
 
 ## Missing capabilities
 
 The current repository does not provide:
 
-- comprehensive schema and semantic validation;
-- deterministic examples and regression fixtures;
-- automated unit, integration, privacy, or security tests;
+- comprehensive schema and semantic validation beyond the M0-B minimum;
+- operational privacy, penetration, load, or security testing;
 - GNN or attention-model training, evaluation, or inference;
 - calibrated scoring, model validation, explainability evidence, or drift
   monitoring;
 - case workflow, investigator disposition, or human approval records;
 - standard SAR fields, XML generation, e-filing, or regulator integration; or
-- production packaging, CI, deployment, observability, or operational controls.
+- production packaging, deployment, observability, or operational controls.
 
 ## M0-B test and safety baseline
 
-M0-B may harden the existing heuristic prototype but must not introduce or
-claim a new analytical model. Its acceptance boundary is:
+M0-B hardens the existing heuristic prototype without introducing or claiming
+a new analytical model. Its implemented baseline is:
 
 1. Seed every synthetic generator and freeze a repeatable smoke fixture.
 2. Add unit tests for ingestion, graph aggregation and scoring, temporal edge

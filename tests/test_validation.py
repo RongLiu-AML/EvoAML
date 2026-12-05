@@ -37,7 +37,9 @@ def test_validation_rejects_empty_entities_without_echoing_values(field, value):
     assert "Entity_A" not in str(error.value)
 
 
-@pytest.mark.parametrize("amount", [-1, math.nan, math.inf, -math.inf, "bad"])
+@pytest.mark.parametrize(
+    "amount", [-1, math.nan, math.inf, -math.inf, "bad", True, False]
+)
 def test_validation_rejects_invalid_amounts(amount):
     with pytest.raises(ValueError, match="finite non-negative"):
         validate_transactions([valid_transaction(amount=amount)])

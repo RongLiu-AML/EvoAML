@@ -12,7 +12,9 @@ def _validate_entity(value, field_name):
 
 
 def _validate_amount(value):
-    if isinstance(value, bool) or not isinstance(value, Real):
+    if isinstance(value, bool):
+        raise ValueError("amount must be a finite non-negative number")
+    if not isinstance(value, Real):
         try:
             value = float(value)
         except (TypeError, ValueError) as exc:
