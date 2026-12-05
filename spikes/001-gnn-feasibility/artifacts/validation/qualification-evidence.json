@@ -1,0 +1,23 @@
+{
+  "protocol_version": "m2b-stage1-v1",
+  "implementation_commit": "daaf721e924d80bf1fa54f5346fc80b3dc70239a",
+  "qualification_scope": "validation_replay_only",
+  "stable_artifacts_byte_identical": true,
+  "replay_a": {
+    "deterministic-hashes.json": "45d46634aca28d565243eae95b45ec7e0abe82a86a62461576918e107fe7cedd",
+    "metrics.json": "7b9acde50b651e4055c37325828c979f96b3f1194acb1468106130d849a8db19",
+    "preregistration.json": "b7f79c3b999d6f4b5232a5f5628a404d726fa89170b5819882eb6253d3752a36",
+    "public-split-manifest.json": "7627c1adf5784190dc11c7a4ba318096bf97f4982589eb1b91c0f24d31f841c0",
+    "rankings.json": "5b29af2761c129ac790d5f05b846d42d9882b676749948a1836ae29bd1eba3f6"
+  },
+  "replay_b": {
+    "deterministic-hashes.json": "45d46634aca28d565243eae95b45ec7e0abe82a86a62461576918e107fe7cedd",
+    "metrics.json": "7b9acde50b651e4055c37325828c979f96b3f1194acb1468106130d849a8db19",
+    "preregistration.json": "b7f79c3b999d6f4b5232a5f5628a404d726fa89170b5819882eb6253d3752a36",
+    "public-split-manifest.json": "7627c1adf5784190dc11c7a4ba318096bf97f4982589eb1b91c0f24d31f841c0",
+    "rankings.json": "5b29af2761c129ac790d5f05b846d42d9882b676749948a1836ae29bd1eba3f6"
+  },
+  "volatile_provenance_separate": true,
+  "held_out_bundle_accessed": false,
+  "confirmatory_workflow_run": false
+}
