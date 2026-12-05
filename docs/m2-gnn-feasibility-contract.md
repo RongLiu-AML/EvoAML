@@ -120,9 +120,11 @@ retained as a separately identified false-positive diagnostic set and do not
 enter the primary paired comparison.
 
 The generator contract must freeze scenario counts, graph-size ranges, class
-prevalence ranges, motif families, feature distributions, and all random seeds
-before confirmatory evaluation. Any post-result generator change creates a new
-protocol version and invalidates the prior confirmatory result.
+prevalence ranges, motif families, feature distributions, and all development
+random seeds before confirmatory evaluation. Test-generation secrets and truth
+remain withheld under the preregistration gate below. Any post-result generator
+change creates a new protocol version and invalidates the prior confirmatory
+result.
 
 ## Dataset admission and allowed evidence
 
@@ -154,10 +156,15 @@ in more than one split.
   comparison.
 - Test split: one confirmatory evaluation after configuration freeze.
 
-The frozen split manifest records every `scenario_id`, generator seed, scenario
-family, graph size, label prevalence, and split. It is hashed and checked into
-the research fixture directory. Scenario families and graph-size/prevalence
-bands must be represented in every split; exact seeds remain disjoint.
+The full split manifest records every `scenario_id`, generator seed, scenario
+family, graph size, label prevalence, and split. Training and validation entries
+are checked into the research fixture directory. Before confirmatory approval,
+test entries are represented only by a public manifest containing scenario IDs,
+declared strata, expected scenario counts, and a cryptographic commitment to the
+withheld full entries. It contains no test generator seeds, entity/edge truth,
+or recoverable truth-derived values. Scenario families and declared
+graph-size/prevalence bands must be represented in every split; exact seeds
+remain disjoint.
 
 The following leakage controls are mandatory:
 
@@ -174,6 +181,52 @@ The following leakage controls are mandatory:
 6. Freeze model selection before reading test labels. A rerun after a failed or
    inspected test result requires a new protocol version and new untouched test
    scenarios.
+
+## Preregistration and confirmatory execution gate
+
+M2-B has two auditable stages. An implementation commit may not combine
+protocol approval with confirmatory results.
+
+### Stage 1 — preregistration artifact
+
+Before test generator seeds, graphs, or truth are readable by the implementer or
+the evaluation process, M2-B must commit and request independent approval for a
+machine-readable preregistration artifact. It records SHA-256 hashes of:
+
+- the synthetic generator implementation and generator configuration;
+- the public split manifest and commitment to the withheld full test manifest;
+- the complete feature schema and deterministic preprocessing implementation;
+- the frozen NetworkX wrapper and score/tie transformation;
+- the candidate architecture and every hyperparameter, training seed,
+  initialization rule, maximum epoch, and early-stopping rule;
+- metric, clustering, aggregation, bootstrap, and artifact-serialization
+  implementations and configurations; and
+- dependency lock/evidence plus the CPU, wall-clock, and memory ceilings.
+
+The preregistration commit also contains all training/validation results used to
+select the frozen configuration. An independent reviewer must approve that
+specific commit and its hash manifest. Approval identity, review timestamp, and
+approved commit SHA are recorded outside the deterministic research artifact.
+
+The full test manifest, test generator seeds, generated test graphs, and test
+truth are held by an independent test custodian or CI secret-backed release
+step. They must not be stored in the developer checkout, branch, cache, CI
+artifact, or logs before approval. The custodian verifies the public commitment
+and releases the bundle only to the confirmatory runner after approval.
+
+### Stage 2 — single confirmatory run
+
+After approval, the confirmatory runner verifies every preregistration hash,
+materializes the committed test bundle, performs exactly one evaluation, and
+publishes all passing and failing gates. The runner must not expose test truth
+to model-selection code, accept configuration overrides, or write truth into
+logs. Independent review verifies the released bundle against its commitment.
+
+Any inspected, failed, interrupted, or invalid confirmatory run consumes that
+test bundle. A new run requires a new protocol version, a new independently
+approved preregistration commit, and untouched test scenarios with a new
+commitment. Infrastructure failure may not be retried against the same truth,
+even when no metric artifact was published.
 
 ## Frozen baseline and model comparison
 
@@ -209,10 +262,33 @@ the primary comparison.
 
 ## Metrics and minimum feasibility gates
 
-Metrics are computed per test scenario and summarized across scenarios. Ties
-use stable `entity_id` ordering after score ordering. Undefined scenario-level
-metrics remain undefined and are reported with counts; they are never replaced
-with zero or silently dropped.
+Metrics are computed for every `(scenario, training_seed)` pair for the GNN and
+once per scenario for the deterministic baseline. Ties use stable `entity_id`
+ordering after score ordering. Undefined scenario-level metrics remain
+undefined and are reported with counts; they are never replaced with zero or
+silently dropped.
+
+For each metric, first average the GNN values across the five prespecified
+training seeds within each scenario. Then subtract that scenario's baseline
+value to obtain one paired difference per scenario. The confirmatory point
+estimate is the arithmetic mean of those scenario differences. Training seeds
+are repeated measurements, not independent samples; `seed × scenario` rows must
+never be pooled as independent observations.
+
+Both PR-AUC and recall-at-`k` use the same paired scenario unit and the same
+stratified scenario-block bootstrap. The bootstrap samples complete scenarios
+with replacement within each frozen `scenario_family`, retains all five seed
+results for every sampled scenario, and combines strata using their original
+test-scenario counts. It uses exactly `10,000` replicates, NumPy `PCG64` seed
+`20261205`, and the two-sided percentile interval at the `2.5` and `97.5`
+percentiles. The algorithm, ordering, counts, seed, and interval method are part
+of the approved preregistration hash; no alternative interval may be selected
+after test release.
+
+The resulting interval is conditional on the five frozen training seeds. It
+does not treat them as a random sample of all possible training runs and does
+not support a broader model-instability claim. Per-seed values and their
+within-scenario range remain visible as diagnostics.
 
 ### Primary metrics
 
@@ -275,11 +351,43 @@ or any operational interface.
 
 ## Reproducibility and resource contract
 
-The implementation must record:
+The implementation separates deterministic research results from volatile run
+provenance.
 
-- repository commit, Python version, operating-system/CPU identity, dependency
-  versions, model configuration, generator version, split-manifest hash, and
-  experiment timestamp;
+The byte-stable, normalized research artifact set is:
+
+- `preregistration.json` and `public-split-manifest.json`;
+- the released full split-manifest hash, without embedding withheld secrets;
+- `metrics.json`, containing ordered per-scenario/per-seed values, scenario
+  summaries, paired differences, bootstrap configuration/intervals, all gates,
+  and undefined reasons;
+- `rankings.json`, containing stable ordered entity/cluster results and the
+  required synthetic/human-review disclaimer; and
+- `deterministic-hashes.json`, containing SHA-256 values for the normalized
+  configuration, manifests, fixtures, tensor semantic hash, metrics, and
+  rankings.
+
+These JSON files use canonical key ordering, fixed numeric serialization, UTF-8,
+and no timestamps, durations, absolute paths, hostnames, process IDs, or random
+temporary names. Before preregistration approval, two clean qualification runs
+from the same candidate commit, dependency environment, and CPU contract use a
+frozen validation replay bundle and must produce byte-identical copies of every
+file in this set. The confirmatory path must reuse the qualified serializer and
+execution code unchanged, but it runs exactly once on the released test bundle.
+
+`run-provenance.json` separately records volatile execution evidence, including
+experiment timestamp, wall-clock duration, operating-system/CPU identity,
+hostname or runner identity, and process/tool diagnostics. It is retained for
+audit but is excluded from `deterministic-hashes.json` and byte-identity
+comparison. It must reference the deterministic hash-manifest SHA-256 so the
+run remains bound to the stable results.
+
+Across these two artifact classes, the implementation must record:
+
+- repository commit, Python version, dependency versions, model configuration,
+  generator version, and split-manifest hash in deterministic artifacts, plus
+  operating-system/CPU identity and experiment timestamp in volatile
+  provenance;
 - Python, NumPy, and model-framework seeds for generation, initialization,
   sampling, and training;
 - deterministic CPU execution settings and any operation that cannot guarantee
@@ -287,13 +395,12 @@ The implementation must record:
 - SHA-256 hashes for configuration, split manifest, input fixtures, and result
   artifact.
 
-The canonical feasibility run is CPU-only. The implementation plan must set a
+The canonical feasibility run is CPU-only. The preregistration must set the
 reviewed wall-clock and memory ceiling before confirmatory execution. Exceeding
 either ceiling fails the run rather than silently reducing data, seeds, epochs,
-or model size. Two clean runs from the same commit and environment must produce
-byte-identical manifests and metrics artifacts; if framework serialization is
-not byte-stable, model files may differ only when a documented semantic hash of
-all named tensors is identical.
+or model size. Framework model files need not be byte-stable, but the ordered
+names, shapes, dtypes, and canonical tensor bytes must produce the identical
+semantic hash recorded in `deterministic-hashes.json`.
 
 ## Fail-closed conditions
 
@@ -305,13 +412,16 @@ The experiment must stop without performance claims when any of these occurs:
   split-manifest change;
 - a prohibited feature, truth field, post-window value, or test-derived
   preprocessing statistic reaches model input;
-- no positives or no negatives in the aggregate held-out test set;
+- any primary confirmatory scenario has no positive entity or no negative
+  entity;
 - a required aggregate metric, motif-family stratum, seed, hash, or provenance
   record is missing or undefined;
 - nondeterministic metric output beyond exact serialized equality;
 - NaN/Inf loss or scores, training divergence, early process termination, or
   resource-ceiling breach;
-- test labels are read before the model/configuration freeze; or
+- test seeds, graphs, or truth are readable before independent approval of the
+  preregistration commit, any preregistration hash does not match, or test labels
+  are read by model-selection code; or
 - any code path connects model output to AML/SAR action or removes the required
   synthetic/human-review disclaimer.
 
@@ -329,12 +439,15 @@ confirms:
 2. unit tests include deliberate leakage, split-overlap, malformed-graph,
    nondeterminism, and undefined-metric failures;
 3. the complete M0/M1 suite remains green on Python 3.11 and 3.12;
-4. the frozen synthetic experiment runs twice in clean environments and meets
-   the artifact-identity rule;
-5. all metric gates are reported whether they pass or fail;
-6. no production, real-world, regulatory-effectiveness, or validated-risk claim
+4. two preapproval qualification runs on the frozen validation replay bundle
+   meet the artifact-identity rule, while the held-out confirmatory bundle is
+   evaluated exactly once after approval;
+5. the preregistration commit was approved before the custodian released test
+   material, and the result commit is distinct from that approved commit;
+6. all metric gates are reported whether they pass or fail;
+7. no production, real-world, regulatory-effectiveness, or validated-risk claim
    appears in code, documentation, logs, or artifacts; and
-7. `git diff --check`, package build/install, and architecture checks pass.
+8. `git diff --check`, package build/install, and architecture checks pass.
 
 A passing engineering review confirms protocol conformance, not AML efficacy.
 Only a prespecified confirmatory result meeting every minimum gate may be called
