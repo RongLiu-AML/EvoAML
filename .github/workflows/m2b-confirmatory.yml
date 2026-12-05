@@ -9,12 +9,20 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   confirmatory:
     environment: m2b-stage1-v1-confirmatory
     runs-on: ubuntu-24.04
     steps:
+      - name: Reject a second confirmatory dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prior_count=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/m2b-confirmatory.yml/runs?per_page=100" \
+            --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID})] | length")
+          test "$prior_count" -eq 0
       - uses: actions/checkout@v5
         with:
           ref: ${{ secrets.M2B_APPROVED_SEAL_SHA }}

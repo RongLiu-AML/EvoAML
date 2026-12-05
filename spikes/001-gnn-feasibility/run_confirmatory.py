@@ -41,6 +41,26 @@ def _verify_preregistration(approved_sha):
     for name, expected in hashes.items():
         if sha256_file(sealed / name) != expected:
             raise RuntimeError(f"sealed preregistration artifact changed: {name}")
+    prereg = json.loads((sealed / "preregistration.json").read_text())
+    repository = ROOT.parents[1]
+    for name, expected in prereg["implementation_hashes"].items():
+        if sha256_file(repository / name) != expected:
+            raise RuntimeError(f"preregistered implementation changed: {name}")
+    protocol = json.loads((ROOT / "protocol.json").read_text())
+    public = json.loads((ROOT / "public-split-manifest.json").read_text())
+    frozen = {
+        "generator_implementation_sha256": sha256_file(ROOT / "gnn_spike/generator.py"),
+        "generator_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["generator"])).hexdigest(),
+        "public_split_manifest_sha256": hashlib.sha256(canonical_bytes(public)).hexdigest(),
+        "feature_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["features"])).hexdigest(),
+        "baseline_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["baseline"])).hexdigest(),
+        "model_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["model"])).hexdigest(),
+        "metrics_bootstrap_configuration_sha256": hashlib.sha256(canonical_bytes({"metrics": protocol["metrics"], "bootstrap": protocol["bootstrap"]})).hexdigest(),
+        "resource_configuration_sha256": hashlib.sha256(canonical_bytes(protocol["resources"])).hexdigest(),
+    }
+    for name, actual in frozen.items():
+        if prereg[name] != actual:
+            raise RuntimeError(f"preregistered hash changed: {name}")
 
 
 def _decode_bundle(encoded, expected_commitment):
