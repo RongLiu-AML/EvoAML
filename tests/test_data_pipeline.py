@@ -49,6 +49,12 @@ def test_anonymizer_rejects_invalid_environment_salt(salt, monkeypatch):
         DataAnonymizer()
 
 
+def test_anonymizer_rejects_non_string_environment_salt(monkeypatch):
+    monkeypatch.setattr("src.data_pipeline.anonymizer.os.environ.get", lambda _key: 123)
+    with pytest.raises(ValueError, match="explicit anonymization salt"):
+        DataAnonymizer()
+
+
 def test_anonymizer_accepts_environment_salt(monkeypatch):
     monkeypatch.setenv("EVOAML_SALT", "environment-specific-secret")
     assert DataAnonymizer().hash_account_id("account-1")
