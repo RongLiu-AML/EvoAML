@@ -98,7 +98,6 @@ def main():
             "tzdata": importlib.metadata.version("tzdata"),
             "numerical_backend": numerical_backend_evidence(),
         },
-        "validation_tensor_semantic_hashes": tensor_hashes,
         "validation_graph_hashes": dict(sorted(graph_hashes.items())),
         "verdict": protocol["verdict"],
     }
