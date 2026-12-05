@@ -9,7 +9,7 @@ from evoaml.core_engine.graph_tracker import GraphTracker
 
 from .features import fit_normalizer, raw_features, transform_features
 from .generator import canonical_graph_hash, generate_scenario
-from .metrics import average_precision, paired_block_bootstrap, recall_at_positive_count
+from .metrics import average_precision, paired_block_bootstrap, recall_at_positive_count, secondary_metrics
 from .model import MinimalGCN
 
 
@@ -139,6 +139,12 @@ def run_validation(protocol, manifest):
                 "recall_at_k": recall_at_positive_count(sample["labels"], scores, sample["entity_ids"]),
                 "baseline_pr_auc": average_precision(sample["labels"], baseline_vector, sample["entity_ids"]),
                 "baseline_recall_at_k": recall_at_positive_count(sample["labels"], baseline_vector, sample["entity_ids"]),
+                "secondary": secondary_metrics(
+                    sample["labels"], scores, sample["entity_ids"], sample["observation"]
+                ),
+                "baseline_secondary": secondary_metrics(
+                    sample["labels"], baseline_vector, sample["entity_ids"], sample["observation"]
+                ),
             }
             per_scenario[scenario_id]["seeds"].append(values)
             order = sorted(range(len(scores)), key=lambda index: (-float(scores[index]), sample["entity_ids"][index]))
@@ -162,6 +168,11 @@ def run_validation(protocol, manifest):
             "mean_recall_at_k": float(np.mean([value["recall_at_k"] for value in seed_values])),
             "baseline_pr_auc": seed_values[0]["baseline_pr_auc"],
             "baseline_recall_at_k": seed_values[0]["baseline_recall_at_k"],
+            "mean_secondary": {
+                metric: float(np.mean([value["secondary"][metric] for value in seed_values]))
+                for metric in sorted(seed_values[0]["secondary"])
+            },
+            "baseline_secondary": seed_values[0]["baseline_secondary"],
         }
         summary["paired_pr_auc_difference"] = summary["mean_pr_auc"] - summary["baseline_pr_auc"]
         summary["paired_recall_at_k_difference"] = summary["mean_recall_at_k"] - summary["baseline_recall_at_k"]

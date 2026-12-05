@@ -4,10 +4,22 @@ import math
 import numpy as np
 
 
-PROHIBITED_KEYS = {
-    "label", "labels", "target", "truth", "motif_member", "split",
-    "injected", "is_positive", "future_outcome",
+OBSERVATION_KEYS = {
+    "scenario_id", "generator_version", "seed", "scenario_family",
+    "window_start", "window_end", "currency", "nodes", "edges",
 }
+NODE_KEYS = {"entity_id", "sector", "entity_type"}
+EDGE_KEYS = {
+    "transaction_id", "sender_id", "receiver_id", "amount", "currency",
+    "timestamp", "channel",
+}
+
+
+def _require_exact_keys(value, allowed, level):
+    if not isinstance(value, dict) or set(value) != allowed:
+        unexpected = sorted(set(value) - allowed) if isinstance(value, dict) else []
+        missing = sorted(allowed - set(value)) if isinstance(value, dict) else sorted(allowed)
+        raise ValueError(f"{level} schema mismatch; unexpected={unexpected}, missing={missing}")
 
 
 def _parse_utc(value, field):
@@ -20,6 +32,7 @@ def _parse_utc(value, field):
 
 
 def validate_observation(observation, config):
+    _require_exact_keys(observation, OBSERVATION_KEYS, "observation")
     nodes, edges = observation.get("nodes"), observation.get("edges")
     if not nodes or not edges:
         raise ValueError("scenario graph must contain nodes and edges")
@@ -29,8 +42,7 @@ def validate_observation(observation, config):
         raise ValueError("observation window is invalid")
     node_ids = []
     for node in nodes:
-        if PROHIBITED_KEYS.intersection(node):
-            raise ValueError("prohibited truth-derived node feature")
+        _require_exact_keys(node, NODE_KEYS, "node")
         entity_id = node.get("entity_id")
         if not isinstance(entity_id, str) or not entity_id:
             raise ValueError("entity_id must be non-empty")
@@ -44,8 +56,7 @@ def validate_observation(observation, config):
     node_set = set(node_ids)
     transaction_ids = []
     for edge in edges:
-        if PROHIBITED_KEYS.intersection(edge):
-            raise ValueError("prohibited truth-derived edge feature")
+        _require_exact_keys(edge, EDGE_KEYS, "edge")
         transaction_ids.append(edge.get("transaction_id"))
         sender, receiver = edge.get("sender_id"), edge.get("receiver_id")
         if sender not in node_set or receiver not in node_set:
@@ -106,4 +117,7 @@ def fit_normalizer(raw_matrices):
 
 
 def transform_features(numeric, one_hot, mean, std):
-    return np.hstack(((numeric - mean) / std, one_hot))
+    # The primary comparison uses only transaction-derived numeric features
+    # admitted to both the GNN and frozen baseline. Sector is retained solely
+    # as observation metadata for stratified diagnostics.
+    return (numeric - mean) / std

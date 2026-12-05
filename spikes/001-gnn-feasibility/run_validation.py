@@ -46,7 +46,7 @@ def main():
     preregistration = {
         "protocol_version": protocol["protocol_version"],
         "status": protocol["status"],
-        "repository_commit": current_commit(),
+        "implementation_commit": protocol.get("implementation_commit", current_commit()),
         "generator_implementation_sha256": sha256_file(ROOT / "gnn_spike/generator.py"),
         "generator_configuration_sha256": sha256_bytes(canonical_bytes(protocol["generator"])),
         "public_split_manifest_sha256": sha256_bytes(canonical_bytes(manifest)),

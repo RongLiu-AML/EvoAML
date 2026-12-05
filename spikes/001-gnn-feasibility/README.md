@@ -1,5 +1,38 @@
 # M2-B Stage 1: synthetic GNN feasibility preregistration
 
+## Question
+
+Can the frozen synthetic-only GNN experiment and preregistration mechanism be
+executed deterministically and safely enough to justify one held-out
+confirmatory run against the frozen NetworkX baseline?
+
+## Evidence
+
+Two clean validation replays produce byte-identical stable artifacts. The test
+suite exercises schema leakage, split overlap, malformed graphs, undefined
+metrics, and resource ceilings. The held-out commitment is public while its
+seeds, graphs, and truth remain custodian-held.
+
+## What worked
+
+The generator, common-feature GNN, baseline wrapper, paired scenario bootstrap,
+artifact hashing, and volatile provenance separation execute deterministically.
+
+## What failed or surprised us
+
+Validation performance is below the frozen baseline. The initial draft also
+revealed that Git commit self-reference is unsuitable for deterministic
+artifacts, top-level schema leakage needed explicit rejection, and sector-only
+GNN features made the primary comparison unfair. These are now closed by a
+frozen implementation identity, exact schema allowlists, and common numeric
+features for the primary candidate.
+
+## Verdict: PARTIAL
+
+Execution and preregistration mechanics are validated, but model effectiveness
+is not demonstrated. Only the independently approved, single confirmatory run
+may produce the protocol's final `DEMONSTRATED` or `NOT_DEMONSTRATED` verdict.
+
 This directory is research-only. It contains a minimal NumPy graph convolution
 prototype and a deterministic train/validation qualification path. It does not
 contain, generate, read, or infer held-out confirmatory graphs, seeds, or truth.

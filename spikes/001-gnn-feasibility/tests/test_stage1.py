@@ -8,7 +8,11 @@ import pytest
 SPIKE = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.parametrize("case", ["leakage", "split_overlap", "malformed_graph", "undefined_metric", "resource"])
+@pytest.mark.parametrize("case", [
+    "leakage", "leakage_top_truth", "leakage_top_labels",
+    "leakage_top_test_seed", "leakage_edge", "split_overlap",
+    "malformed_graph", "undefined_metric", "resource",
+])
 def test_fail_closed_probes(case):
     subprocess.run([sys.executable, str(SPIKE / "failure_probe.py"), case], check=True)
 

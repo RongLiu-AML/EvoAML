@@ -25,7 +25,11 @@ def expect_failure(callback, message):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("case", choices=("leakage", "split_overlap", "malformed_graph", "undefined_metric", "resource"))
+    parser.add_argument("case", choices=(
+        "leakage", "leakage_top_truth", "leakage_top_labels",
+        "leakage_top_test_seed", "leakage_edge", "split_overlap",
+        "malformed_graph", "undefined_metric", "resource",
+    ))
     case = parser.parse_args().case
     protocol = json.loads((ROOT / "protocol.json").read_text())
     manifest = json.loads((ROOT / "public-split-manifest.json").read_text())
@@ -34,6 +38,14 @@ def main():
         poisoned = copy.deepcopy(observation)
         poisoned["nodes"][0]["label"] = 1
         expect_failure(lambda: raw_features(poisoned, protocol["generator"], protocol["features"]["sector_vocabulary"]), "leakage rejected")
+    elif case.startswith("leakage_top_"):
+        poisoned = copy.deepcopy(observation)
+        poisoned[case.removeprefix("leakage_top_")] = True
+        expect_failure(lambda: raw_features(poisoned, protocol["generator"], protocol["features"]["sector_vocabulary"]), "top-level leakage rejected")
+    elif case == "leakage_edge":
+        poisoned = copy.deepcopy(observation)
+        poisoned["edges"][0]["motif_member"] = True
+        expect_failure(lambda: raw_features(poisoned, protocol["generator"], protocol["features"]["sector_vocabulary"]), "edge leakage rejected")
     elif case == "split_overlap":
         poisoned = copy.deepcopy(manifest)
         poisoned["validation"][0]["scenario_id"] = poisoned["train"][0]["scenario_id"]

@@ -25,7 +25,8 @@
       "out_transaction_count",
       "in_transaction_count"
     ],
-    "categorical": "sector_one_hot",
+    "categorical": "none_for_primary_comparison",
+    "comparison_feature_policy": "transaction_derived_common_features_only",
     "sector_vocabulary": ["ENERGY", "FINANCE", "LOGISTICS", "RETAIL", "UNKNOWN"],
     "normalization": "training_scenarios_only_mean_std",
     "prohibited": [
@@ -70,8 +71,23 @@
   },
   "metrics": {
     "primary": ["entity_average_precision", "recall_at_true_positive_count"],
+    "secondary": [
+      "roc_auc",
+      "precision_at_true_positive_count",
+      "ndcg_at_true_positive_count",
+      "recovered_motif_entity_overlap",
+      "exact_motif_recovery"
+    ],
     "ties": "descending_score_then_entity_id",
-    "undefined": "fail_closed_for_primary_scenario"
+    "undefined": "fail_closed_for_primary_scenario",
+    "aggregation": "mean_across_five_training_seeds_within_scenario_then_paired_scenario_difference",
+    "clustering": {
+      "algorithm": "top_k_induced_undirected_connected_components",
+      "k": "true_positive_entity_count",
+      "selected_component": "largest_then_lexicographically_smallest_entity_tuple",
+      "overlap": "intersection_over_true_motif_entity_count",
+      "exact_recovery": "selected_component_equals_true_positive_entity_set"
+    }
   },
   "resources": {
     "cpu_threads": 1,
