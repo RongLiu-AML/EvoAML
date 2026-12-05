@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import platform
+import scipy
+import numpy as np
 import socket
 import subprocess
 import time
@@ -32,6 +34,24 @@ def implementation_hashes():
 
 def current_commit():
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+
+
+def numerical_backend_evidence():
+    def dependencies(config):
+        result = {}
+        for key in ("blas", "lapack"):
+            value = config["Build Dependencies"][key]
+            result[key] = {
+                "name": value["name"],
+                "version": value["version"],
+                "openblas_configuration": value.get("openblas configuration"),
+            }
+        return result
+    return {
+        "machine": platform.machine(),
+        "numpy": dependencies(np.show_config(mode="dicts")),
+        "scipy": dependencies(scipy.show_config(mode="dicts")),
+    }
 
 
 def main():
@@ -68,6 +88,7 @@ def main():
             "python-dateutil": importlib.metadata.version("python-dateutil"),
             "scipy": importlib.metadata.version("scipy"),
             "tzdata": importlib.metadata.version("tzdata"),
+            "numerical_backend": numerical_backend_evidence(),
         },
         "validation_tensor_semantic_hashes": tensor_hashes,
         "validation_graph_hashes": dict(sorted(graph_hashes.items())),

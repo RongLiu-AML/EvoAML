@@ -6,10 +6,29 @@ import platform
 import subprocess
 import sys
 import tempfile
+import numpy as np
+import scipy
 
 
 ROOT = Path(__file__).resolve().parent
 SEALED = ROOT / "artifacts" / "validation"
+
+
+def numerical_backend_evidence():
+    def dependencies(config):
+        return {
+            key: {
+                "name": config["Build Dependencies"][key]["name"],
+                "version": config["Build Dependencies"][key]["version"],
+                "openblas_configuration": config["Build Dependencies"][key].get("openblas configuration"),
+            }
+            for key in ("blas", "lapack")
+        }
+    return {
+        "machine": platform.machine(),
+        "numpy": dependencies(np.show_config(mode="dicts")),
+        "scipy": dependencies(scipy.show_config(mode="dicts")),
+    }
 
 
 def main():
@@ -23,6 +42,7 @@ def main():
         "python-dateutil": importlib.metadata.version("python-dateutil"),
         "scipy": importlib.metadata.version("scipy"),
         "tzdata": importlib.metadata.version("tzdata"),
+        "numerical_backend": numerical_backend_evidence(),
     }
     if actual != expected:
         raise SystemExit(f"sealed replay environment mismatch: expected={expected}, actual={actual}")
