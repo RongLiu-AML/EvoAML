@@ -76,7 +76,9 @@ class GraphTracker:
         influence_threshold = float(np.quantile(list(pagerank.values()), quantile)) if pagerank else math.inf
         anomaly_threshold = 0.25 if mode == "standard" else 0.15
         pass_through_threshold = 0.85 if mode == "standard" else 0.75
-        cycle_evidence = self._bounded_cycle_evidence(max_expansions=max_cycle_expansions)
+        cycle_evidence, cycle_search = self._bounded_cycle_evidence(
+            max_expansions=max_cycle_expansions
+        )
         structuring_evidence = self._structuring_evidence(
             amount_range=structuring_range,
             window_days=structuring_window_days,
@@ -92,23 +94,34 @@ class GraphTracker:
                     "quantile": quantile,
                     "degree_centrality": centrality_threshold,
                     "pagerank": influence_threshold if math.isfinite(influence_threshold) else None,
-                }
+                },
+                "cycle_search": cycle_search,
             }
             
             # Degree factor
-            if degree_cent.get(node, 0) >= centrality_threshold:
-                score += 0.15
+            degree_is_outlier = (
+                degree_cent.get(node, 0) > centrality_threshold
+                if mode == "standard"
+                else degree_cent.get(node, 0) >= centrality_threshold
+            )
+            if degree_is_outlier:
+                score += 0.3
                 factors.append("High Centrality")
                 evidence["degree_centrality"] = degree_cent.get(node, 0)
                 
             # Influence factor
-            if pagerank.get(node, 0) >= influence_threshold:
+            influence_is_outlier = (
+                pagerank.get(node, 0) > influence_threshold
+                if mode == "standard"
+                else pagerank.get(node, 0) >= influence_threshold
+            )
+            if influence_is_outlier:
                 score += 0.15
                 factors.append("High Influence")
                 evidence["pagerank"] = pagerank.get(node, 0)
 
             if node in high_value_nodes:
-                score += 0.15 if mode == "standard" else 0.2
+                score += 0.3 if mode == "standard" else 0.35
                 factors.append("High-Amount Edge")
                 evidence["high_amount_edge_threshold"] = float(min_amount)
 
@@ -178,7 +191,12 @@ class GraphTracker:
                         break
             if expansions >= max_expansions:
                 break
-        return found
+        return found, {
+            "expansions": expansions,
+            "maximum_expansions": max_expansions,
+            "truncated": expansions >= max_expansions,
+            "cycle_length_range": [2, 4],
+        }
 
     def _structuring_evidence(self, amount_range, window_days, min_count):
         """Return deterministic evidence for repeated near-threshold outflows."""

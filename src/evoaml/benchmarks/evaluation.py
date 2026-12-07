@@ -35,19 +35,16 @@ def evaluate_ranked_entities(ranked_results, ground_truth, k=None, population_si
     }
 
 
-def run_benchmark(seed=20261205):
-    """Generate, detect, and evaluate the frozen synthetic benchmark."""
-    transactions, truth = generate_synthetic_aml_benchmark(seed=seed)
+def rank_benchmark_transactions(transactions):
+    """Rank transactions without access to benchmark labels."""
     tracker = GraphTracker()
     tracker.ingest_transaction_graph(transactions)
     ranked = tracker.detect_anomalous_subgraphs(min_amount=10000, mode="standard")
     by_entity = {item["entity_id"]: item for item in ranked}
     temporal = TemporalAnalyzer(window_size=10, zscore_threshold=2.0)
-    for entity, typology in truth.items():
-        if typology != TYPOLOGY_ACCELERATION:
-            continue
+    for entity in tracker.graph.nodes():
         result = temporal.analyze_transactions(transactions, entity)
-        if result.get("mutation_type") == "Velocity Acceleration":
+        if result.get("mutation_type") == "Velocity Acceleration" and result.get("actionable"):
             by_entity[entity] = {
                 "entity_id": entity,
                 "risk_score": 0.9,
@@ -64,7 +61,14 @@ def run_benchmark(seed=20261205):
         if domain_factors.intersection(item.get("factors", []))
     ]
     ranked.sort(key=lambda item: (-item["risk_score"], item["entity_id"]))
+    return ranked, tracker.graph.number_of_nodes()
+
+
+def run_benchmark(seed=20261205):
+    """Generate, detect without labels, then evaluate the synthetic benchmark."""
+    transactions, truth = generate_synthetic_aml_benchmark(seed=seed)
+    ranked, population_size = rank_benchmark_transactions(transactions)
     report = evaluate_ranked_entities(
-        ranked, truth, population_size=tracker.graph.number_of_nodes()
+        ranked, truth, population_size=population_size
     )
     return report, ranked, truth

@@ -1,6 +1,6 @@
 import pytest
 
-from evoaml.benchmarks import run_benchmark
+from evoaml.benchmarks import rank_benchmark_transactions, run_benchmark
 from evoaml.core_engine.graph_tracker import GraphTracker
 
 
@@ -68,7 +68,38 @@ def test_relative_graph_thresholds_detect_hub_across_graph_scales(node_count):
         {"sender": "hub", "receiver": f"node-{index}", "amount": 100}
         for index in range(node_count - 1)
     ]
-    results = _detect(transactions, min_amount=50)
+    results = _detect(transactions, min_amount=50000)
     assert "hub" in results
+    assert len(results) <= max(1, node_count // 100)
     thresholds = results["hub"]["evidence"]["relative_thresholds"]
     assert thresholds["quantile"] == 0.9
+
+
+def test_temporal_ranking_does_not_require_ground_truth_labels():
+    transactions = [
+        {
+            "sender": "accelerating",
+            "receiver": f"peer-{index}",
+            "amount": 100 if index < 20 else 3000,
+            "sector": "General",
+            "timestamp": f"2024-01-{index + 1:02d}",
+        }
+        for index in range(30)
+    ]
+    ranked, _ = rank_benchmark_transactions(transactions)
+    entity = next(item for item in ranked if item["entity_id"] == "accelerating")
+    assert entity["typology"] == "Recent Transaction Acceleration"
+
+
+def test_cycle_search_reports_when_budget_truncates_results():
+    transactions = [
+        {"sender": "A", "receiver": "B", "amount": 100},
+        {"sender": "B", "receiver": "C", "amount": 100},
+        {"sender": "C", "receiver": "A", "amount": 100},
+    ]
+    results = _detect(
+        transactions, min_amount=50, mode="enhanced", max_cycle_expansions=1
+    )
+    search = results["A"]["evidence"]["cycle_search"]
+    assert search["truncated"] is True
+    assert search["expansions"] == search["maximum_expansions"] == 1
