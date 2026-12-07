@@ -2,9 +2,9 @@ import streamlit as st
 import pandas as pd
 
 from evoaml.core_engine.graph_tracker import GraphTracker
+from evoaml.core_engine.risk_fusion import fuse_risk_score
 from evoaml.core_engine.temporal_pattern import TemporalAnalyzer
 from evoaml.compliance_adapter.bsa_sar_generator import BSASARGenerator
-from evoaml.data_pipeline.graph_builder import HeterogeneousGraphBuilder
 from evoaml.data_pipeline.validation import validate_transactions
 
 st.set_page_config(page_title="EvoAML Dashboard", layout="wide")
@@ -63,8 +63,6 @@ def load_csv_data(file):
     for record in data:
         if 'sector' not in record:
             record['sector'] = 'General'
-        if 'timestamp' not in record:
-            record['timestamp'] = '2024-01-01'
     return validate_transactions(data)
 
 if st.button("Run Full Analysis", type="primary"):
@@ -81,38 +79,36 @@ if st.button("Run Full Analysis", type="primary"):
                 st.error("Please select demo data or upload a CSV file.")
                 st.stop()
         
-        # Step 2: Build graph
+        # Step 2: Build graph once and retain it in the analysis engine
         with st.spinner("Building transaction graph..."):
-            builder = HeterogeneousGraphBuilder()
-            graph = builder.build_from_transactions(transactions)
-            stats = builder.get_statistics()
+            tracker = GraphTracker()
+            tracker.ingest_transaction_graph(transactions)
+            stats = tracker.get_statistics()
         
         # Step 3: Graph analysis
         with st.spinner("Running graph-based anomaly detection..."):
-            tracker = GraphTracker()
-            tracker.ingest_transaction_graph(transactions)
-            anomalies = tracker.detect_anomalous_subgraphs(min_amount=min_amount)
+            anomalies = tracker.detect_anomalous_subgraphs(
+                min_amount=min_amount,
+                mode=detection_mode.lower(),
+            )
         
         # Step 4: Temporal analysis
         with st.spinner("Running temporal behavior analysis..."):
-            import numpy as np
-            rng = np.random.default_rng(DEMO_SEED)
             analyzer = TemporalAnalyzer(window_size=10)
             temporal_results = []
             for anomaly in anomalies[:3]:
-                # Generate realistic historical pattern for demo
-                history = rng.lognormal(10, 1, 30).tolist()
-                history[-5:] = [h * 2.0 for h in history[-5:]]
-                result = analyzer.analyze_behavior_evolution(anomaly['entity_id'], history)
+                result = analyzer.analyze_transactions(transactions, anomaly['entity_id'])
                 temporal_results.append(result)
         
         # Step 5: Generate SAR
         with st.spinner("Generating SAR report..."):
             generator = BSASARGenerator()
-            risk_score = temporal_results[0]['temporal_confidence'] if temporal_results else 0.5
+            primary_temporal = temporal_results[0] if temporal_results else {}
+            graph_score = anomalies[0]["risk_score"] if anomalies else 0.0
+            risk_score, fusion = fuse_risk_score(graph_score, primary_temporal)
             report = generator.generate_sar_narrative(
                 anomalies[:3], 
-                temporal_results[0] if temporal_results else {}, 
+                primary_temporal,
                 risk_score
             )
     
@@ -132,6 +128,7 @@ if st.button("Run Full Analysis", type="primary"):
         
         st.subheader("Investigation Support Summary")
         st.text_area("Prototype Summary", report, height=300)
+        st.caption(f"Score components: {fusion}")
         
         st.caption("Research prototype | Not a filing or compliance determination")
         

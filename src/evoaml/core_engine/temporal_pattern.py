@@ -1,6 +1,9 @@
-"""Sliding-window temporal heuristics."""
+"""Sliding-window temporal heuristics over observed transactions."""
 
 import numpy as np
+import pandas as pd
+
+from evoaml.data_pipeline.validation import validate_transactions
 
 class TemporalAnalyzer:
     """
@@ -11,6 +14,53 @@ class TemporalAnalyzer:
         self.window_size = window_size
         self.zscore_threshold = zscore_threshold
         self.history = {}
+
+    def build_entity_series(self, transactions, entity_id, freq="D"):
+        """Aggregate an entity's observed transaction amounts into time buckets.
+
+        Both incoming and outgoing transactions are included. Missing timestamps
+        produce no series; callers must treat that as insufficient data rather
+        than synthesizing observations.
+        """
+        normalized = validate_transactions(transactions)
+        observations = [
+            (tx["timestamp"], tx["amount"])
+            for tx in normalized
+            if entity_id in (tx["sender"], tx["receiver"])
+        ]
+        if not observations or any(timestamp is None for timestamp, _ in observations):
+            return []
+
+        frame = pd.DataFrame(observations, columns=["timestamp", "amount"])
+        frame["timestamp"] = pd.to_datetime(frame["timestamp"], utc=True)
+        series = (
+            frame.set_index("timestamp")["amount"]
+            .sort_index()
+            .resample(freq)
+            .sum()
+        )
+        return series.astype(float).tolist()
+
+    def analyze_transactions(self, transactions, entity_id, freq="D"):
+        """Analyze only the real, time-aggregated history for an entity."""
+        series = self.build_entity_series(transactions, entity_id, freq=freq)
+        if len(series) < self.window_size:
+            return self._insufficient_result(entity_id, series)
+        return self.analyze_behavior_evolution(entity_id, series)
+
+    @staticmethod
+    def _insufficient_result(entity_id, data):
+        values = np.asarray(data, dtype=float)
+        return {
+            "entity_id": entity_id,
+            "evolution_detected": False,
+            "mutation_type": "Insufficient Data",
+            "temporal_confidence": 0.0,
+            "mean": round(float(np.mean(values)), 2) if len(values) else 0.0,
+            "std": round(float(np.std(values)), 2) if len(values) else 0.0,
+            "recent_anomaly_count": 0,
+            "actionable": False,
+        }
         
     def analyze_behavior_evolution(self, entity_id, historical_data):
         """

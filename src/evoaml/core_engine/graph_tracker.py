@@ -17,13 +17,17 @@ class GraphTracker:
         print(f"Loaded graph with {self.graph.number_of_nodes()} nodes and {self.graph.number_of_edges()} edges.")
         return self.graph
     
-    def detect_anomalous_subgraphs(self, min_amount=5000):
+    def detect_anomalous_subgraphs(self, min_amount=5000, mode="standard"):
         """
         Detect anomalous subgraphs based on structural analysis.
         
         Returns:
             List of suspicious entities with risk scores
         """
+        if mode not in {"standard", "enhanced"}:
+            raise ValueError("mode must be 'standard' or 'enhanced'")
+        if min_amount < 0:
+            raise ValueError("min_amount must be non-negative")
         if not self.graph:
             return []
             
@@ -34,12 +38,22 @@ class GraphTracker:
         
         # 2. High Volume Edges
         high_value = self.graph_builder.get_high_value_edges(min_amount)
+        high_value_nodes = {
+            entity
+            for edge in high_value
+            for entity in (edge["from"], edge["to"])
+        }
         
         # 3. PageRank for influence
         try:
             pagerank = nx.pagerank(self.graph, weight='weight')
-        except:
+        except nx.PowerIterationFailedConvergence:
             pagerank = {}
+
+        centrality_threshold = 0.1 if mode == "standard" else 0.05
+        influence_threshold = 0.01 if mode == "standard" else 0.005
+        degree_threshold = 5 if mode == "standard" else 3
+        anomaly_threshold = 0.3 if mode == "standard" else 0.2
         
         # Score each entity
         for node in self.graph.nodes():
@@ -47,28 +61,40 @@ class GraphTracker:
             factors = []
             
             # Degree factor
-            if degree_cent.get(node, 0) > 0.1:
+            if degree_cent.get(node, 0) > centrality_threshold:
                 score += 0.3
                 factors.append("High Centrality")
                 
             # Influence factor
-            if pagerank.get(node, 0) > 0.01:
+            if pagerank.get(node, 0) > influence_threshold:
                 score += 0.3
                 factors.append("High Influence")
                 
             # Check incoming/outgoing edge count (not volume)
             in_degree = self.graph.in_degree(node)
             out_degree = self.graph.out_degree(node)
-            if in_degree > 5 or out_degree > 5:
+            if in_degree > degree_threshold or out_degree > degree_threshold:
                 score += 0.2
                 factors.append("High Transaction Volume")
+
+            if node in high_value_nodes:
+                score += 0.25 if mode == "standard" else 0.35
+                factors.append("High-Amount Edge")
+
+            if mode == "enhanced" and factors:
+                score += 0.1
+                factors.append("Enhanced Sensitivity")
                 
-            if score > 0.3:
+            if score > anomaly_threshold:
+                sectors = sorted(self.graph.nodes[node].get("sectors", []))
+                primary_sector = self.graph.nodes[node].get("sector", "General")
                 anomalies.append({
                     "entity_id": node,
                     "risk_score": min(score, 0.99),
                     "factors": factors,
-                    "typology": "Network Centrality Pattern"
+                    "typology": "Network Centrality Pattern",
+                    "sector": primary_sector,
+                    "sectors": sectors or [primary_sector],
                 })
         
         return sorted(anomalies, key=lambda x: x['risk_score'], reverse=True)

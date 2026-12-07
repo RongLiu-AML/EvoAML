@@ -142,6 +142,20 @@ Passing M0-B demonstrates only that the documented prototype behaves
 consistently at its current boundary. It does not validate AML effectiveness,
 fairness, legal compliance, or suitability for operational deployment.
 
+## M2 heuristic pipeline behavior
+
+The graph and temporal demonstration paths consume the same validated input
+transactions. Temporal features are deterministic aggregates of observed
+amounts and timestamps; missing or short histories produce `Insufficient Data`
+and are never replaced with generated values. Graph detection applies the
+selected amount threshold and sensitivity mode and carries source sector
+metadata into investigation summaries.
+
+The displayed fused score is a documented weighted combination of graph and
+temporal heuristic components. It is an investigation-priority score, not a
+calibrated probability, evidence of suspicious activity, or a filing threshold.
+All output remains subject to authorized human review.
+
 ## M2 research boundary
 
 Issue #5's proposed GNN remains an isolated research target. Its graph schema,

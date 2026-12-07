@@ -10,8 +10,8 @@ This script demonstrates the complete EvoAML pipeline:
 5. Generate SAR report
 """
 
-from evoaml.data_pipeline.graph_builder import HeterogeneousGraphBuilder
 from evoaml.core_engine.graph_tracker import GraphTracker
+from evoaml.core_engine.risk_fusion import fuse_risk_score
 from evoaml.core_engine.temporal_pattern import TemporalAnalyzer
 from evoaml.compliance_adapter.bsa_sar_generator import BSASARGenerator
 
@@ -45,8 +45,6 @@ def generate_synthetic_data(n_transactions=100, seed=DEMO_SEED):
     return transactions
 
 def main():
-    import numpy as np
-    rng = np.random.default_rng(DEMO_SEED)
     print("=" * 60)
     print("EvoAML Workflow Demo")
     print("=" * 60)
@@ -58,40 +56,37 @@ def main():
     
     # Step 2: Build Graph
     print("\n[2/5] Building transaction graph...")
-    builder = HeterogeneousGraphBuilder()
-    graph = builder.build_from_transactions(transactions)
-    stats = builder.get_statistics()
+    tracker = GraphTracker()
+    graph = tracker.ingest_transaction_graph(transactions)
+    stats = tracker.get_statistics()
     print(f"      Graph built: {stats['nodes']} nodes, {stats['edges']} edges")
     
     # Step 3: Graph-based Anomaly Detection
     print("\n[3/5] Running graph-based anomaly detection...")
-    tracker = GraphTracker()
-    tracker.ingest_transaction_graph(transactions)
-    anomalies = tracker.detect_anomalous_subgraphs(min_amount=20000)
+    anomalies = tracker.detect_anomalous_subgraphs(min_amount=20000, mode="standard")
     print(f"      Detected {len(anomalies)} high-risk entities")
     
     # Step 4: Temporal Analysis
     print("\n[4/5] Running temporal behavior analysis...")
     analyzer = TemporalAnalyzer(window_size=10, zscore_threshold=2.0)
     
-    # Simulate historical data for each anomaly
     temporal_results = []
     for anomaly in anomalies[:3]:  # Analyze top 3
-        # Generate realistic historical pattern with occasional spikes
-        history = rng.lognormal(10, 1, 50).tolist()
-        history[-5:] = [h * 2.5 for h in history[-5:]]  # Add spike
-        
-        result = analyzer.analyze_behavior_evolution(anomaly['entity_id'], history)
+        result = analyzer.analyze_transactions(transactions, anomaly['entity_id'])
         temporal_results.append(result)
         print(f"      - {result['entity_id']}: {result['mutation_type']} (confidence: {result['temporal_confidence']})")
     
     # Step 5: Generate SAR Report
     print("\n[5/5] Generating SAR report...")
     generator = BSASARGenerator()
+    primary_temporal = temporal_results[0] if temporal_results else {}
+    graph_score = anomalies[0]["risk_score"] if anomalies else 0.0
+    fused_score, fusion = fuse_risk_score(graph_score, primary_temporal)
+    print(f"      Heuristic fusion: {fusion}")
     report = generator.generate_sar_narrative(
         anomalies[:3], 
-        temporal_results[0] if temporal_results else {},
-        0.85
+        primary_temporal,
+        fused_score,
     )
     
     print("\n" + "=" * 60)
