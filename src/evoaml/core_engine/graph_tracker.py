@@ -66,31 +66,76 @@ class GraphTracker:
         for node in self.graph.nodes():
             score = 0.0
             factors = []
+            centrality = float(degree_cent.get(node, 0.0))
+            influence = float(pagerank.get(node, 0.0))
+            in_degree = self.graph.in_degree(node)
+            out_degree = self.graph.out_degree(node)
+            maximum_incident_amount = max(
+                (
+                    float(data.get("weight", 0.0))
+                    for source, target, data in self.graph.edges(data=True)
+                    if node in (source, target)
+                ),
+                default=0.0,
+            )
+            evidence = {
+                "High Centrality": {
+                    "actual_value": centrality,
+                    "threshold": centrality_threshold,
+                    "comparison": ">",
+                    "triggered": centrality > centrality_threshold,
+                },
+                "High Influence": {
+                    "actual_value": influence,
+                    "threshold": influence_threshold,
+                    "comparison": ">",
+                    "triggered": influence > influence_threshold,
+                },
+                "High Transaction Volume": {
+                    "actual_value": {
+                        "in_degree": in_degree,
+                        "out_degree": out_degree,
+                    },
+                    "threshold": degree_threshold,
+                    "comparison": "max(in_degree, out_degree) > threshold",
+                    "triggered": max(in_degree, out_degree) > degree_threshold,
+                },
+                "High-Amount Edge": {
+                    "actual_value": maximum_incident_amount,
+                    "threshold": float(min_amount),
+                    "comparison": ">",
+                    "triggered": node in high_value_nodes,
+                },
+            }
             
             # Degree factor
-            if degree_cent.get(node, 0) > centrality_threshold:
+            if evidence["High Centrality"]["triggered"]:
                 score += 0.3
                 factors.append("High Centrality")
                 
             # Influence factor
-            if pagerank.get(node, 0) > influence_threshold:
+            if evidence["High Influence"]["triggered"]:
                 score += 0.3
                 factors.append("High Influence")
                 
             # Check incoming/outgoing edge count (not volume)
-            in_degree = self.graph.in_degree(node)
-            out_degree = self.graph.out_degree(node)
-            if in_degree > degree_threshold or out_degree > degree_threshold:
+            if evidence["High Transaction Volume"]["triggered"]:
                 score += 0.2
                 factors.append("High Transaction Volume")
 
-            if node in high_value_nodes:
+            if evidence["High-Amount Edge"]["triggered"]:
                 score += 0.25 if mode == "standard" else 0.35
                 factors.append("High-Amount Edge")
 
             if mode == "enhanced" and factors:
                 score += 0.1
                 factors.append("Enhanced Sensitivity")
+                evidence["Enhanced Sensitivity"] = {
+                    "actual_value": len(factors) - 1,
+                    "threshold": 1,
+                    "comparison": "triggered_signal_count >= threshold",
+                    "triggered": True,
+                }
                 
             if score > anomaly_threshold:
                 sectors = sorted(self.graph.nodes[node].get("sectors", []))
@@ -102,6 +147,7 @@ class GraphTracker:
                     "typology": "Network Centrality Pattern",
                     "sector": primary_sector,
                     "sectors": sectors or [primary_sector],
+                    "evidence": evidence,
                 })
         
         return sorted(anomalies, key=lambda x: x['risk_score'], reverse=True)

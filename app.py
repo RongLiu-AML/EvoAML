@@ -140,11 +140,13 @@ if st.button("Run Full Analysis", type="primary"):
             evidence_rows = [
                 {
                     "entity_id": selected_id,
-                    "factor": factor,
-                    "graph_score": selected["risk_score"],
-                    "sectors": ", ".join(selected.get("sectors", [])),
+                    "signal": signal,
+                    "actual_value": details["actual_value"],
+                    "threshold": details["threshold"],
+                    "comparison": details["comparison"],
+                    "triggered": details["triggered"],
                 }
-                for factor in selected.get("factors", [])
+                for signal, details in selected.get("evidence", {}).items()
             ]
             st.dataframe(evidence_rows, use_container_width=True)
 

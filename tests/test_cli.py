@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from evoaml.cli import main
 
 
@@ -41,9 +43,29 @@ def test_cli_invalid_input_fails_closed_without_echoing_values(tmp_path, capsys)
         encoding="utf-8",
     )
 
-    result = main(["analyze", str(source), "--output", str(tmp_path / "report.json")])
+    output = tmp_path / "report.json"
+    result = main(["analyze", str(source), "--output", str(output)])
     captured = capsys.readouterr()
 
     assert result == 2
     assert secret not in captured.err
     assert "could not be processed safely" in captured.err
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("invalid_args", [
+    ["benchmark", "--seed", "private-seed-value"],
+    ["benchmark", "--unknown-option", "private-option-value"],
+])
+def test_benchmark_cli_invalid_arguments_fail_closed(
+    invalid_args, tmp_path, capsys, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+
+    result = main(invalid_args)
+    captured = capsys.readouterr()
+
+    assert result == 2
+    assert "private" not in captured.err
+    assert "could not be processed safely" in captured.err
+    assert list(tmp_path.iterdir()) == []

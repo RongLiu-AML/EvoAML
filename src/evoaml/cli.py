@@ -13,6 +13,13 @@ from evoaml.core_engine.temporal_pattern import TemporalAnalyzer
 from evoaml.data_pipeline.ingestor import MultiSourceIngestor
 
 
+class SafeArgumentParser(argparse.ArgumentParser):
+    """Reject invalid arguments without echoing their raw values."""
+
+    def error(self, message):
+        raise ValueError("invalid command-line arguments")
+
+
 def _load_transactions(path):
     suffix = Path(path).suffix.lower()
     ingestor = MultiSourceIngestor()
@@ -54,8 +61,10 @@ def _benchmark_transactions(seed, count=100):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="evoaml")
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    parser = SafeArgumentParser(prog="evoaml")
+    subparsers = parser.add_subparsers(
+        dest="command", required=True, parser_class=SafeArgumentParser
+    )
 
     analyze = subparsers.add_parser("analyze", help="analyze validated CSV or JSON transactions")
     analyze.add_argument("input")
@@ -69,8 +78,8 @@ def build_parser():
 
 
 def main(argv=None):
-    args = build_parser().parse_args(argv)
     try:
+        args = build_parser().parse_args(argv)
         if args.command == "analyze":
             report = _analyze(_load_transactions(args.input), args.min_amount, args.mode)
             Path(args.output).write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
