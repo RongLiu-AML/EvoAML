@@ -156,6 +156,21 @@ temporal heuristic components. It is an investigation-priority score, not a
 calibrated probability, evidence of suspicious activity, or a filing threshold.
 All output remains subject to authorized human review.
 
+## M3 explainable heuristics and synthetic benchmark
+
+Graph ranking uses distribution-relative degree-centrality and PageRank
+thresholds rather than fixed cutoffs. Three domain heuristics add explicit
+evidence dictionaries: multi-sector pass-through with balanced inbound/outbound
+amounts, directed cycles of length two through four under a fixed traversal
+budget, and repeated near-threshold outflows inside a bounded time window.
+
+The labeled synthetic benchmark injects these patterns plus recent transaction
+acceleration into deterministic normal background traffic. Its Precision@K,
+Recall@K, F1, and per-typology recall support repeatable algorithm comparisons
+and regression tests. Synthetic performance is not evidence of detection
+quality on real financial data, regulatory effectiveness, production fitness,
+or a filing decision. Human review remains mandatory.
+
 ## M2 research boundary
 
 Issue #5's proposed GNN remains an isolated research target. Its graph schema,
