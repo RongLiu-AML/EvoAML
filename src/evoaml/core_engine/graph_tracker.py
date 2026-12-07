@@ -17,6 +17,7 @@ class GraphTracker:
         self.graph_builder = HeterogeneousGraphBuilder()
         self.graph = None
         self.transactions = []
+        self.last_cycle_search = None
         
     def ingest_transaction_graph(self, transactions):
         """Load and process transaction graph."""
@@ -74,9 +75,19 @@ class GraphTracker:
         quantile = 0.9 if mode == "standard" else 0.75
         centrality_threshold = float(np.quantile(list(degree_cent.values()), quantile))
         influence_threshold = float(np.quantile(list(pagerank.values()), quantile)) if pagerank else math.inf
+        include_boundary = mode == "enhanced"
+        centrality_tail = self._relative_tail_entities(
+            degree_cent, centrality_threshold, quantile, include_boundary
+        )
+        influence_tail = self._relative_tail_entities(
+            pagerank, influence_threshold, quantile, include_boundary
+        )
         anomaly_threshold = 0.25 if mode == "standard" else 0.15
         pass_through_threshold = 0.85 if mode == "standard" else 0.75
-        cycle_evidence = self._bounded_cycle_evidence(max_expansions=max_cycle_expansions)
+        cycle_evidence, cycle_search = self._bounded_cycle_evidence(
+            max_expansions=max_cycle_expansions
+        )
+        self.last_cycle_search = cycle_search
         structuring_evidence = self._structuring_evidence(
             amount_range=structuring_range,
             window_days=structuring_window_days,
@@ -92,23 +103,28 @@ class GraphTracker:
                     "quantile": quantile,
                     "degree_centrality": centrality_threshold,
                     "pagerank": influence_threshold if math.isfinite(influence_threshold) else None,
-                }
+                    "comparison": (
+                        "strictly_greater_than_with_bounded_boundary_fill"
+                        if include_boundary else "strictly_greater_than"
+                    ),
+                },
+                "cycle_search": cycle_search,
             }
             
             # Degree factor
-            if degree_cent.get(node, 0) >= centrality_threshold:
-                score += 0.15
+            if node in centrality_tail:
+                score += 0.3
                 factors.append("High Centrality")
                 evidence["degree_centrality"] = degree_cent.get(node, 0)
                 
             # Influence factor
-            if pagerank.get(node, 0) >= influence_threshold:
-                score += 0.15
+            if node in influence_tail:
+                score += 0.3
                 factors.append("High Influence")
                 evidence["pagerank"] = pagerank.get(node, 0)
 
             if node in high_value_nodes:
-                score += 0.15 if mode == "standard" else 0.2
+                score += 0.3 if mode == "standard" else 0.35
                 factors.append("High-Amount Edge")
                 evidence["high_amount_edge_threshold"] = float(min_amount)
 
@@ -158,8 +174,31 @@ class GraphTracker:
         
         return sorted(anomalies, key=lambda x: x['risk_score'], reverse=True)
 
+    @staticmethod
+    def _relative_tail_entities(scores, threshold, quantile, include_boundary):
+        """Select a bounded relative tail without admitting every tied node."""
+        selected = {
+            entity for entity, value in scores.items() if value > threshold
+        }
+        if not include_boundary or not scores:
+            return selected
+        tail_limit = max(1, math.ceil((1.0 - quantile) * len(scores)))
+        remaining = max(tail_limit - len(selected), 0)
+        boundary = sorted(
+            (
+                entity
+                for entity, value in scores.items()
+                if value == threshold and entity not in selected
+            ),
+            key=str,
+        )
+        selected.update(boundary[:remaining])
+        return selected
+
     def _bounded_cycle_evidence(self, max_expansions=10000):
         """Find directed cycles of length 2-4 with a hard traversal budget."""
+        if isinstance(max_expansions, bool) or not isinstance(max_expansions, int) or max_expansions <= 0:
+            raise ValueError("max_cycle_expansions must be a positive integer")
         found = {}
         expansions = 0
         for start in sorted(self.graph.nodes(), key=str):
@@ -178,7 +217,13 @@ class GraphTracker:
                         break
             if expansions >= max_expansions:
                 break
-        return found
+        truncated = expansions >= max_expansions
+        return found, {
+            "expansions": expansions,
+            "budget": max_expansions,
+            "truncated": truncated,
+            "complete": not truncated,
+        }
 
     def _structuring_evidence(self, amount_range, window_days, min_count):
         """Return deterministic evidence for repeated near-threshold outflows."""
@@ -217,4 +262,7 @@ class GraphTracker:
         """Return graph statistics."""
         if not self.graph:
             return {}
-        return self.graph_builder.get_statistics()
+        statistics = self.graph_builder.get_statistics()
+        if self.last_cycle_search is not None:
+            statistics["cycle_search"] = dict(self.last_cycle_search)
+        return statistics

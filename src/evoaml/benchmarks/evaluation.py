@@ -43,9 +43,10 @@ def run_benchmark(seed=20261205):
     ranked = tracker.detect_anomalous_subgraphs(min_amount=10000, mode="standard")
     by_entity = {item["entity_id"]: item for item in ranked}
     temporal = TemporalAnalyzer(window_size=10, zscore_threshold=2.0)
-    for entity, typology in truth.items():
-        if typology != TYPOLOGY_ACCELERATION:
-            continue
+    # Detection is applied uniformly to the complete observed population. The
+    # ground truth is read only by evaluate_ranked_entities after predictions
+    # are frozen.
+    for entity in sorted(tracker.graph.nodes(), key=str):
         result = temporal.analyze_transactions(transactions, entity)
         if result.get("mutation_type") == "Velocity Acceleration":
             by_entity[entity] = {
