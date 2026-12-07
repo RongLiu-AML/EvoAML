@@ -19,10 +19,11 @@ evidence, model limitations, and applicable law before taking any action.
 The checked-in prototype currently provides:
 
 1. **Transaction graph construction** using a NetworkX directed graph.
-2. **Graph heuristics** using degree centrality, weighted PageRank, and
-   transaction-count rules to rank entities for review.
-3. **Temporal heuristics** using sliding-window summary statistics and z-score
-   thresholds over caller-supplied numeric histories.
+2. **Explainable graph heuristics** using scale-relative centrality/PageRank
+   thresholds plus cross-sector pass-through, bounded round-tripping cycles,
+   and near-threshold structuring evidence.
+3. **Temporal heuristics** using sliding-window summary statistics over
+   validated, time-aggregated transaction amounts.
 4. **Demonstration text output** that summarizes graph and temporal results.
 5. **A Streamlit demonstration UI** and a command-line workflow example built
    from synthetic or user-supplied CSV data.
@@ -49,6 +50,17 @@ Run the synthetic workflow example with:
 ```bash
 python3 examples/workflow_demo.py
 ```
+
+Run the labeled synthetic AML comparison benchmark with:
+
+```bash
+python3 examples/benchmark_demo.py
+```
+
+The benchmark injects known synthetic typologies into deterministic background
+traffic and reports Precision@K, Recall@K, F1, and per-typology recall. It is
+only an algorithm-regression baseline; high synthetic metrics do not establish
+real-world, regulatory, or production effectiveness.
 
 The example uses a fixed seed so the same checked-in workflow produces stable
 synthetic values and output. See `examples/` for the current workflow source.
