@@ -102,4 +102,35 @@ def test_cycle_search_reports_when_budget_truncates_results():
     )
     search = results["A"]["evidence"]["cycle_search"]
     assert search["truncated"] is True
+    assert search["complete"] is False
     assert search["expansions"] == search["maximum_expansions"] == 1
+
+
+def test_cycle_search_exact_budget_can_complete_without_false_truncation():
+    transactions = [
+        {"sender": "A", "receiver": "B", "amount": 100},
+        {"sender": "B", "receiver": "C", "amount": 100},
+        {"sender": "C", "receiver": "A", "amount": 100},
+    ]
+    results = _detect(
+        transactions, min_amount=50, mode="enhanced", max_cycle_expansions=9
+    )
+    search = results["A"]["evidence"]["cycle_search"]
+    assert search["expansions"] == search["maximum_expansions"] == 9
+    assert search["truncated"] is False
+    assert search["complete"] is True
+
+
+def test_smooth_growth_without_anomaly_is_not_acceleration_hit():
+    transactions = [
+        {
+            "sender": "smooth-growth",
+            "receiver": f"peer-{index}",
+            "amount": index + 1,
+            "sector": "General",
+            "timestamp": f"2024-01-{index + 1:02d}",
+        }
+        for index in range(30)
+    ]
+    ranked, _ = rank_benchmark_transactions(transactions)
+    assert all(item["entity_id"] != "smooth-growth" for item in ranked)

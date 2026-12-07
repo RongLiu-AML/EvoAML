@@ -49,6 +49,8 @@ class GraphTracker:
             or min_amount < 0
         ):
             raise ValueError("min_amount must be a finite non-negative number")
+        if isinstance(max_cycle_expansions, bool) or not isinstance(max_cycle_expansions, int) or max_cycle_expansions <= 0:
+            raise ValueError("max_cycle_expansions must be a positive integer")
         if not self.graph:
             return []
             
@@ -175,11 +177,14 @@ class GraphTracker:
         """Find directed cycles of length 2-4 with a hard traversal budget."""
         found = {}
         expansions = 0
-        for start in sorted(self.graph.nodes(), key=str):
+        truncated = False
+        starts = sorted(self.graph.nodes(), key=str)
+        for start_index, start in enumerate(starts):
             stack = [(start, [start])]
-            while stack and expansions < max_expansions:
+            while stack:
                 current, path = stack.pop()
-                for neighbor in sorted(self.graph.successors(current), key=str):
+                neighbors = sorted(self.graph.successors(current), key=str)
+                for neighbor_index, neighbor in enumerate(neighbors):
                     expansions += 1
                     if neighbor == start and 2 <= len(path) <= 4:
                         cycle = path + [start]
@@ -187,14 +192,24 @@ class GraphTracker:
                             found.setdefault(entity, {"cycle": cycle, "length": len(path)})
                     elif neighbor not in path and len(path) < 4:
                         stack.append((neighbor, path + [neighbor]))
-                    if expansions >= max_expansions:
+                    if expansions == max_expansions:
+                        remaining_neighbor = neighbor_index < len(neighbors) - 1
+                        remaining_stack = bool(stack)
+                        remaining_start = any(
+                            self.graph.out_degree(candidate) > 0
+                            for candidate in starts[start_index + 1:]
+                        )
+                        truncated = remaining_neighbor or remaining_stack or remaining_start
                         break
-            if expansions >= max_expansions:
+                if expansions == max_expansions:
+                    break
+            if expansions == max_expansions:
                 break
         return found, {
             "expansions": expansions,
             "maximum_expansions": max_expansions,
-            "truncated": expansions >= max_expansions,
+            "truncated": truncated,
+            "complete": not truncated,
             "cycle_length_range": [2, 4],
         }
 
