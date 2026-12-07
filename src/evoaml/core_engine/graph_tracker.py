@@ -1,3 +1,6 @@
+import math
+from numbers import Real
+
 import networkx as nx
 from evoaml.data_pipeline.graph_builder import HeterogeneousGraphBuilder
 
@@ -26,8 +29,13 @@ class GraphTracker:
         """
         if mode not in {"standard", "enhanced"}:
             raise ValueError("mode must be 'standard' or 'enhanced'")
-        if min_amount < 0:
-            raise ValueError("min_amount must be non-negative")
+        if (
+            isinstance(min_amount, bool)
+            or not isinstance(min_amount, Real)
+            or not math.isfinite(float(min_amount))
+            or min_amount < 0
+        ):
+            raise ValueError("min_amount must be a finite non-negative number")
         if not self.graph:
             return []
             

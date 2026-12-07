@@ -33,12 +33,11 @@ class TemporalAnalyzer:
 
         frame = pd.DataFrame(observations, columns=["timestamp", "amount"])
         frame["timestamp"] = pd.to_datetime(frame["timestamp"], utc=True)
-        series = (
-            frame.set_index("timestamp")["amount"]
-            .sort_index()
-            .resample(freq)
-            .sum()
-        )
+        # Group only buckets that contain a real observation. Resampling would
+        # synthesize zero-valued buckets across gaps and make sparse histories
+        # appear sufficient for temporal analysis.
+        frame["bucket"] = frame["timestamp"].dt.floor(freq)
+        series = frame.groupby("bucket", sort=True)["amount"].sum()
         return series.astype(float).tolist()
 
     def analyze_transactions(self, transactions, entity_id, freq="D"):
