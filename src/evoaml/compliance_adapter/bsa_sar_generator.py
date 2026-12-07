@@ -44,6 +44,10 @@ class BSASARGenerator:
             "report_type": "investigation_support_summary",
             "generator": "EvoAML",
             "human_review_required": True,
+            "disclaimer": (
+                "Research prototype for investigation prioritization only; "
+                "not a compliance determination, calibrated probability, or filing decision."
+            ),
             "risk_score": fused_risk_score,
             "anomalies": graph_anomalies,
             "temporal_analysis": temporal_shifts

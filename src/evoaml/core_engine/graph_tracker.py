@@ -17,7 +17,6 @@ class GraphTracker:
     def ingest_transaction_graph(self, transactions):
         """Load and process transaction graph."""
         self.graph = self.graph_builder.build_from_transactions(transactions)
-        print(f"Loaded graph with {self.graph.number_of_nodes()} nodes and {self.graph.number_of_edges()} edges.")
         return self.graph
     
     def detect_anomalous_subgraphs(self, min_amount=5000, mode="standard"):

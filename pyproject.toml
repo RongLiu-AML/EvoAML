@@ -17,6 +17,9 @@ dependencies = [
   "streamlit>=1.28.0",
 ]
 
+[project.scripts]
+evoaml = "evoaml.cli:main"
+
 [project.optional-dependencies]
 dev = [
   "build>=1.2.0",

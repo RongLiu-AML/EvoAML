@@ -86,6 +86,15 @@ python3 -m pip install ".[dev]"
 python3 -m pytest -q
 ```
 
+安装后可使用标准 CLI 处理通过校验的 CSV/JSON 输入，或运行确定性合成基准：
+
+```bash
+evoaml analyze transactions.csv --min-amount 10000 --mode standard --output report.json
+evoaml benchmark --seed 20261205
+```
+
+CLI 报告与仪表板下载内容仅用于调查支持，必须经过人工复核，不是合规结论或申报决定。
+
 GNN、注意力模型、监管申报集成和生产加固均属于未来工作，必须另行制定契约、提供证据并接受独立审查。
 
 ## 文档

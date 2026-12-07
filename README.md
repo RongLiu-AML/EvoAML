@@ -111,6 +111,17 @@ python3 -m pip install ".[dev]"
 python3 -m pytest -q
 ```
 
+After installation, the standard CLI accepts validated CSV or JSON input and
+runs a deterministic synthetic benchmark:
+
+```bash
+evoaml analyze transactions.csv --min-amount 10000 --mode standard --output report.json
+evoaml benchmark --seed 20261205
+```
+
+CLI reports and dashboard downloads are investigation-support summaries. They
+require human review and are not compliance determinations or filing decisions.
+
 GNNs, attention models, regulatory filing integration, and production hardening
 are future work and require separate contracts, evidence, and independent
 review.

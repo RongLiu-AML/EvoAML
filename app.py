@@ -1,11 +1,12 @@
 import streamlit as st
 import pandas as pd
+import json
 
 from evoaml.core_engine.graph_tracker import GraphTracker
 from evoaml.core_engine.risk_fusion import fuse_risk_score
 from evoaml.core_engine.temporal_pattern import TemporalAnalyzer
 from evoaml.compliance_adapter.bsa_sar_generator import BSASARGenerator
-from evoaml.data_pipeline.validation import validate_transactions
+from evoaml.data_pipeline.ingestor import MultiSourceIngestor
 
 st.set_page_config(page_title="EvoAML Dashboard", layout="wide")
 
@@ -50,20 +51,8 @@ def generate_demo_data(n=50, seed=DEMO_SEED):
     return transactions
 
 def load_csv_data(file):
-    """Load transaction data from uploaded CSV file."""
-    df = pd.read_csv(file)
-    # Validate required columns
-    required_cols = ['sender', 'receiver', 'amount']
-    missing = [c for c in required_cols if c not in df.columns]
-    if missing:
-        raise ValueError(f"Missing required columns: {missing}")
-    
-    # Normalize to expected format
-    data = df.to_dict('records')
-    for record in data:
-        if 'sector' not in record:
-            record['sector'] = 'General'
-    return validate_transactions(data)
+    """Load uploaded CSV data through the shared validated ingestor."""
+    return MultiSourceIngestor().ingest_csv_logs(file)
 
 if st.button("Run Full Analysis", type="primary"):
     try:
@@ -111,6 +100,10 @@ if st.button("Run Full Analysis", type="primary"):
                 primary_temporal,
                 risk_score
             )
+            report_json = generator.export_json_report(
+                anomalies[:3], primary_temporal, risk_score
+            )
+            report_json["score_components"] = fusion
     
         # Display results
         st.success(f"Analysis Complete! (Data source: {data_source})")
@@ -129,6 +122,61 @@ if st.button("Run Full Analysis", type="primary"):
         st.subheader("Investigation Support Summary")
         st.text_area("Prototype Summary", report, height=300)
         st.caption(f"Score components: {fusion}")
+        st.download_button(
+            "Download JSON investigation summary",
+            data=json.dumps(report_json, indent=2, sort_keys=True),
+            file_name="evoaml-investigation-summary.json",
+            mime="application/json",
+        )
+
+        if anomalies:
+            selected_id = st.selectbox(
+                "Selected entity evidence",
+                [item["entity_id"] for item in anomalies[:5]],
+            )
+            selected = next(item for item in anomalies if item["entity_id"] == selected_id)
+
+            st.markdown("#### Trigger factors and evidence")
+            evidence_rows = [
+                {
+                    "entity_id": selected_id,
+                    "factor": factor,
+                    "graph_score": selected["risk_score"],
+                    "sectors": ", ".join(selected.get("sectors", [])),
+                }
+                for factor in selected.get("factors", [])
+            ]
+            st.dataframe(evidence_rows, use_container_width=True)
+
+            st.markdown("#### Observed amount trend")
+            observed = pd.DataFrame([
+                tx for tx in transactions
+                if selected_id in (tx["sender"], tx["receiver"]) and tx.get("timestamp")
+            ])
+            if observed.empty:
+                st.info("Insufficient Data: no timestamped transactions for this entity.")
+            else:
+                observed["timestamp"] = pd.to_datetime(observed["timestamp"], utc=True)
+                trend = observed.groupby(observed["timestamp"].dt.date)["amount"].sum()
+                st.line_chart(trend)
+
+            st.markdown("#### 1-hop transaction flow")
+            neighbors = pd.DataFrame([
+                tx for tx in transactions
+                if selected_id in (tx["sender"], tx["receiver"])
+            ])
+            if neighbors.empty:
+                st.info("No 1-hop transactions available.")
+            else:
+                flow = (
+                    neighbors.groupby(["sender", "receiver", "sector"], dropna=False)
+                    .agg(total_amount=("amount", "sum"), tx_count=("amount", "size"))
+                    .reset_index()
+                )
+                st.dataframe(
+                    flow[["sender", "receiver", "total_amount", "tx_count", "sector"]],
+                    use_container_width=True,
+                )
         
         st.caption("Research prototype | Not a filing or compliance determination")
         
