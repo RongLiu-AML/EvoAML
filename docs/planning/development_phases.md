@@ -1,90 +1,191 @@
-# EvoAML Phased Development Plan
+# EvoAML Phased Development Plan and Status
 
-## Status interpretation
+## Purpose and status rules
 
-This file is a forward-looking research plan, not a record that all listed
-capabilities are implemented. As of M0-A, the repository contains a runnable
-heuristic demonstration: NetworkX centrality/PageRank rules, sliding-window
-statistics, demonstration narrative text, and a Streamlit UI. It does not yet
-contain the GNN, dynamic self-attention, standard FinCEN SAR/e-filing support,
-production deployment controls, or validation evidence described as objectives
-below.
+This document records both the current repository state and the remaining
+research roadmap. It is not a claim that every phase objective is complete.
+Status is assigned to individual capabilities using these three categories:
 
-The phase headings and deliverables describe intended work. A phase is complete
-only after its contract, implementation, automated tests, limitations, and
-independent review evidence agree. The earlier README completion markers are
-superseded by the status in this section and the repository's test evidence.
+- **Implemented:** present on `main`, covered by the repository's current
+  contracts and tests, and usable only within the documented prototype boundary.
+- **Research archived:** retained as isolated, reproducible research evidence;
+  it is not connected to the supported prototype workflow and does not establish
+  real-world effectiveness.
+- **Not implemented:** an objective only. It requires a separate contract,
+  implementation, validation evidence, and independent review before the status
+  may change.
 
-Current maintenance sequence:
+An implemented prototype feature is not necessarily validated, compliant, or
+production-ready. Phase completion requires its contract, implementation,
+automated tests, limitations, and independent review evidence to agree.
 
-1. **M0-A — prototype boundary documentation:** define truthful capability,
-   input, data-safety, human-review, and non-compliance boundaries.
-2. **M0-B — test and safety baseline:** deterministic examples, minimum
-   fail-closed input validation, secure salt configuration, unit/end-to-end
-   tests, dependency separation, and Python 3.11/3.12 CI.
-3. **M1-A — packaging contract:** define the supported Python matrix, `evoaml`
-   distribution and import identity, `src/evoaml` layout, dependency ownership,
-   standard demo commands, and clean-environment acceptance evidence.
-4. **M1-B — packaging implementation:** implement M1-A without changing the
-   prototype's analytical behavior or weakening M0 safety boundaries.
-5. **M2-A — GNN feasibility contract:** freeze the research question, graph and
-   label schemas, synthetic evidence boundary, scenario-level split, NetworkX
-   baseline, metrics, minimum improvement gates, reproducibility, failure
-   conditions, and human-review-only output.
-6. **M2-B — synthetic feasibility implementation:** implement and independently
-   evaluate M2-A without replacing the current prototype graph path or making
-   real-world effectiveness claims.
+## Current status at a glance
 
-M0-A and M0-B do not complete Phases 3–6. New analytical or regulatory claims
-require separate design, implementation, validation, and review work.
+### Implemented
 
-This document outlines the detailed 6-phase strategic roadmap for developing the EvoAML RegTech Framework. Each phase is designed to incrementally bridge the gap between advanced AML typologies (graph & temporal modeling) and FinCEN (BSA/AMLA 2020) compliance standards.
+- Installable `evoaml` package under `src/evoaml`, with Python 3.11 and 3.12 CI.
+- Fail-closed minimum transaction validation for empty data or identifiers,
+  invalid amounts, and malformed timestamps.
+- CSV and JSON ingestion with supported field aliases, NetworkX directed-graph
+  construction, repeated-edge aggregation, and retained sector metadata.
+- Explicit-salt identifier hashing and limited email masking. Salt lifecycle and
+  operational privacy controls remain the caller's responsibility.
+- Deterministic NetworkX graph heuristics using distribution-relative
+  centrality/PageRank thresholds and caller-selected high-amount thresholds.
+- Rule-trigger evidence for cross-sector pass-through, bounded round-tripping
+  cycles, and near-threshold structuring; cycle search reports truncation.
+- Sliding-window temporal statistics and deterministic graph/temporal risk
+  fusion for investigation prioritization.
+- A labeled deterministic synthetic benchmark reporting Precision@K, Recall@K,
+  F1, per-typology recall, and a random-recall baseline.
+- `evoaml analyze` for validated CSV/JSON input and `evoaml benchmark` for the
+  synthetic benchmark, both producing explicit safety fields or boundaries.
+- Streamlit demonstration UI showing trigger factors, sectors, and structured
+  rule evidence, plus workflow and benchmark examples.
+- Demonstration narrative/dictionary output from `BSASARGenerator`. Despite its
+  historical name, this is an investigation summary, not a standard SAR.
 
-## Phase 1: Foundation & Compliance Architecture (Initial scaffold complete)
-**Objective:** Establish the repository structure, define the regulatory mapping, and scaffold the core modules.
-*   **Tasks:**
-    *   Initialize Git repository with branch protection and CI/CD stubs.
-    *   Draft the `AMLA 2020 Compliance Mapping` document (`bsa_amla_2020_mapping.md`).
-    *   Design the high-level system architecture (`evo_architecture.md`).
-    *   Implement empty class interfaces for `GraphTracker`, `TemporalAnalyzer`, and `BSASARGenerator`.
-*   **Deliverable:** A fully structured, RegTech-oriented repository skeleton ready for algorithm integration.
+### Research archived
 
-## Phase 2: Heterogeneous Data Ingestion & Preprocessing
-**Objective:** Build the data pipelines capable of handling cross-industry transaction logs (e.g., supply chain, energy mobility).
-*   **Tasks:**
-    *   Develop `src/evoaml/data_pipeline/ingestor.py` to parse multi-source financial CSV/JSON logs.
-    *   Create `src/evoaml/data_pipeline/graph_builder.py` to convert flat transactions into heterogeneous graph structures (Nodes: Entities, Accounts; Edges: Transactions, Supply-Chain Links).
-    *   Implement data anonymization to align with data privacy regulations.
-*   **Deliverable:** A robust data ingestion module that outputs standardized graph tensors.
+- `spikes/001-gnn-feasibility/` contains the sealed, synthetic-only GNN
+  feasibility experiment, preregistration machinery, deterministic replay
+  evidence, and a frozen NetworkX comparison.
+- Its recorded Stage 1 verdict is **PARTIAL**: execution and preregistration
+  mechanics were demonstrated, but model effectiveness was not demonstrated.
+- The spike is isolated from the package, CLI, dashboard, risk fusion, and
+  report adapter. Its artifacts must not be edited to imply that a GNN is part
+  of the implemented EvoAML pipeline.
 
-## Phase 3: Graph-Driven Tracking Integration (GNN Module)
-**Objective:** Implement the core algorithm from the author's primary research paper on cross-industry monitoring.
-*   **Tasks:**
-    *   Integrate Graph Neural Network (GNN) embeddings within `src/evoaml/core_engine/graph_tracker.py`.
-    *   Implement subgraph anomaly detection algorithms to identify obfuscated money laundering rings (layering and integration).
-    *   Write unit tests simulating complex supply-chain money laundering typologies.
-*   **Deliverable:** A functional GNN detection engine capable of scoring risk based on graph topology.
+### Not implemented
 
-## Phase 4: Temporal Behavior Evolution Analysis
-**Objective:** Implement the core algorithm from the author's primary research paper on temporal dynamics.
-*   **Tasks:**
-    *   Integrate Dynamic Self-Attention mechanisms in `src/evoaml/core_engine/temporal_pattern.py`.
-    *   Develop logic to track how a flagged entity's transaction velocity and volume mutate over time.
-    *   Fuse the temporal scores with the graph risk scores to reduce false positives.
-*   **Deliverable:** A temporal analysis module that detects evolving AML typologies.
+- A GNN, learned embeddings, trained anomaly detector, or validated typology
+  classifier in the supported pipeline.
+- Dynamic self-attention, sequence learning, trained temporal models, or
+  calibrated score fusion.
+- Real-world AML effectiveness validation, fairness validation, model
+  validation, validated explainability, drift monitoring, or production
+  thresholds.
+- Comprehensive data semantics such as currencies, duplicate policy, timezone
+  normalization, schema versioning, lineage, and provenance.
+- Standard FinCEN SAR fields, validated narrative generation, XML export,
+  e-filing, regulator integration, or automated filing decisions.
+- Case management, investigator disposition/approval records, or operational
+  audit workflow.
+- Production access control, encryption, secret management, tenant isolation,
+  retention/deletion enforcement, monitoring, incident response, deployment
+  topology, or a supported container release.
+- Production readiness or a version 1.0 release.
 
-## Phase 5: BSA/AMLA 2020 Compliance Engine & SAR Generation
-**Objective:** Translate the complex AI metrics into actionable, FinCEN-compliant regulatory reports.
-*   **Tasks:**
-    *   Flesh out `src/evoaml/compliance_adapter/bsa_sar_generator.py` to map GNN and Temporal outputs to specific BSA reporting fields.
-    *   Implement natural language generation (NLG) templates for the SAR Narrative section.
-    *   Ensure outputs are structured in an auditable JSON/XML format compatible with government e-filing systems.
-*   **Deliverable:** An automated reporting engine that makes AI outputs understandable for compliance officers and regulators.
+## Safety and compliance boundary
 
-## Phase 6: System Simulation, UI, and Deployment Readiness
-**Objective:** Create end-to-end demonstrations proving the real-world viability of EvoAML for financial institutions.
-*   **Tasks:**
-    *   Develop interactive Jupyter Notebooks in `examples/` demonstrating the full lifecycle from data ingestion to SAR generation.
-    *   Create a lightweight Streamlit dashboard (`app.py`) for compliance officers to visualize anomalous subgraphs and temporal trends.
-    *   Finalize API documentation, write deployment guides (Docker setup), and release version 1.0.
-*   **Deliverable:** A production-ready demonstration suite with a visualization dashboard.
+EvoAML is a research and demonstration prototype. Use only synthetic or
+explicitly authorized, de-identified data. The implemented scores are
+deterministic investigation-priority heuristics, not calibrated probabilities,
+findings of suspicious activity, compliance determinations, or filing
+thresholds. Synthetic benchmark results are for regression and algorithm
+comparison only; they are not evidence of real-world, regulatory, or production
+effectiveness.
+
+Every output requires review by an authorized human who must examine the source
+data, supporting evidence, limitations, and applicable law. EvoAML does not
+decide whether a Suspicious Activity Report should be filed and does not submit
+reports to any regulator.
+
+## Phase roadmap
+
+### Phase 1: Foundation, safety baseline, and packaging — Implemented
+
+**Objective:** Establish a truthful, installable prototype with explicit
+boundaries and repeatable quality checks.
+
+Implemented scope includes the repository structure, architecture and research
+mapping, `src/evoaml` package identity, CLI entry point, dependency ownership,
+minimum fail-closed validation, deterministic examples, unit/end-to-end tests,
+and Python 3.11/3.12 CI. These controls establish prototype consistency only;
+they do not demonstrate legal compliance or control effectiveness.
+
+### Phase 2: Transaction ingestion and graph construction — Partially implemented
+
+**Implemented:** validated CSV/JSON ingestion, supported sender/receiver aliases,
+NetworkX graph construction, repeated-edge aggregation, sector metadata, and
+explicit-salt identifier hashing.
+
+**Not implemented:** database connectors, heterogeneous graph tensors, complete
+privacy controls, production data governance, comprehensive schema semantics,
+and operational provenance.
+
+**Next gate:** define and review a data-semantics and governance contract before
+expanding accepted data or adding connectors.
+
+### Phase 3: Graph analysis and AML pattern research — Heuristics implemented; GNN research archived
+
+**Implemented:** scale-relative NetworkX centrality/PageRank ranking, amount
+signals, three explainable rule patterns, structured computational evidence,
+and bounded-cycle truncation reporting.
+
+**Research archived:** the sealed synthetic GNN feasibility spike. It is
+reproducible research evidence with a PARTIAL Stage 1 verdict, not an integrated
+or validated model.
+
+**Not implemented:** production GNN inference, learned embeddings, model
+training, validated graph anomaly detection, calibrated probabilities, or
+real-world effectiveness evidence.
+
+**Next gate:** any continuation must use a separately approved research contract
+and may not replace the heuristic pipeline until effectiveness, safety, and
+integration evidence pass independent review.
+
+### Phase 4: Temporal analysis and score fusion — Heuristics implemented
+
+**Implemented:** sliding-window means, standard deviations, z-scores, heuristic
+labels, and transparent deterministic fusion with graph results. Missing or
+insufficient histories remain explicitly insufficient and are not synthesized.
+
+**Not implemented:** dynamic self-attention, sequence learning, fitted temporal
+models, calibrated fusion, false-positive reduction claims, or drift monitoring.
+
+**Next gate:** preregister temporal-model evaluation and calibration criteria
+before introducing learned temporal behavior.
+
+### Phase 5: Investigation summaries and regulatory integration — Demonstration output only
+
+**Implemented:** human-readable narrative and dictionary summaries for
+investigation support, exposed through examples, CLI JSON, and the dashboard.
+
+**Not implemented:** a standard FinCEN SAR, complete BSA fields, validated NLG,
+XML/e-filing compatibility, regulator integration, case decisions, or automated
+filing. The `BSASARGenerator` name does not change this boundary.
+
+**Next gate:** obtain legal/compliance requirements and define a reviewed filing
+schema and human-approval workflow before any regulatory integration work.
+
+### Phase 6: Demonstration UI, evaluation, and deployment — Prototype demonstration implemented
+
+**Implemented:** Streamlit demonstration UI, `evoaml analyze`, `evoaml benchmark`,
+workflow example, benchmark example, installable wheel, and deterministic CI
+checks. The UI exposes graph/temporal factors and rule-trigger evidence for human
+inspection.
+
+**Not implemented:** production deployment, stable service API, authentication,
+authorization, audit logging, observability, reliability/load evidence,
+operational security controls, supported Docker deployment, or version 1.0.
+
+**Next gate:** create a threat model, deployment contract, operational test plan,
+and release criteria before describing the system as deployable or
+production-ready.
+
+## Status-change requirements
+
+A capability moves to **Implemented** only when all of the following exist and
+agree:
+
+1. a reviewed scope and interface contract;
+2. implementation on the supported package path;
+3. deterministic automated tests and acceptance evidence;
+4. documented failure modes, data and privacy boundaries, and safety language;
+5. independent review confirming that implementation and documentation match.
+
+Archived research stays **Research archived** until a separately reviewed
+integration decision is made. Roadmap text, synthetic metrics, a green CI run,
+or a research artifact alone cannot promote a capability or justify regulatory,
+real-world effectiveness, or production-readiness claims.
