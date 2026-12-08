@@ -58,6 +58,29 @@ def test_cli_invalid_input_fails_closed_without_echoing_values(tmp_path, capsys)
     assert not output.exists()
 
 
+def test_cli_non_object_json_record_fails_closed_without_echoing_values(
+    tmp_path, capsys
+):
+    secret = "SECRET-RAW-RECORD"
+    source = tmp_path / "invalid.json"
+    source.write_text(
+        json.dumps([
+            {"sender": "A", "receiver": "B", "amount": 10},
+            secret,
+        ]),
+        encoding="utf-8",
+    )
+    output = tmp_path / "report.json"
+
+    result = main(["analyze", str(source), "--output", str(output)])
+    captured = capsys.readouterr()
+
+    assert result == 2
+    assert captured.err == "error: input could not be processed safely\n"
+    assert secret not in captured.out
+    assert not output.exists()
+
+
 @pytest.mark.parametrize("invalid_args", [
     ["benchmark", "--seed", "private-seed-value"],
     ["benchmark", "--unknown-option", "private-option-value"],

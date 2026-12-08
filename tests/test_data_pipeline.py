@@ -24,6 +24,25 @@ def test_json_ingestion_and_graph_aggregation(tmp_path):
     assert graph["A"]["B"]["tx_count"] == 2
 
 
+@pytest.mark.parametrize(
+    "invalid_record",
+    ["SECRET-RAW-RECORD", 42, ["SECRET-RAW-RECORD"], None, True],
+)
+def test_json_ingestion_rejects_non_object_records_without_echoing_values(
+    invalid_record, tmp_path
+):
+    source = tmp_path / "transactions.json"
+    source.write_text(
+        json.dumps([TRANSACTIONS[0], invalid_record, TRANSACTIONS[1]]),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="index 1 must be an object") as error:
+        MultiSourceIngestor().ingest_json_logs(source)
+
+    assert "SECRET-RAW-RECORD" not in str(error.value)
+
+
 def test_csv_ingestion_supports_from_to_aliases(tmp_path):
     source = tmp_path / "transactions.csv"
     source.write_text(

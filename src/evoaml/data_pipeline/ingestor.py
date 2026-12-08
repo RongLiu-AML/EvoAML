@@ -33,7 +33,11 @@ class MultiSourceIngestor:
             raise ValueError("JSON transaction data must be a list")
 
         normalized = []
-        for record in data:
+        for index, record in enumerate(data):
+            if not isinstance(record, dict):
+                raise ValueError(
+                    f"JSON transaction at index {index} must be an object"
+                )
             # Normalize fields
             normalized_record = {
                 'sender': record.get('sender', record.get('from')),
