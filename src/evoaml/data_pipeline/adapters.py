@@ -103,25 +103,20 @@ def adapt_ibm_aml_csv(file_path, max_rows=None):
     _validate_max_rows(max_rows)
     header = _read_header(file_path)
     _require_columns(header, _FEATURE_COLUMNS)
-    available_amounts = [column for column in _AMOUNT_COLUMNS if column in header]
-    if not available_amounts:
+    selected_amount = next(
+        (column for column in _AMOUNT_COLUMNS if column in header), None
+    )
+    if selected_amount is None:
         raise ValueError("IBM AML CSV requires an amount column")
-    _require_columns(header, available_amounts)
+    _require_columns(header, (selected_amount,))
 
-    columns = (*_FEATURE_COLUMNS, *available_amounts)
+    columns = (*_FEATURE_COLUMNS, selected_amount)
     records = _read_selected_rows(file_path, columns, max_rows)
     adapted = []
-    preferred_amount = available_amounts[0]
     for index, record in enumerate(records):
-        paid_or_received, amount = _parse_amount(
-            record.get(preferred_amount), preferred_amount, index
+        _, amount = _parse_amount(
+            record.get(selected_amount), selected_amount, index
         )
-        if len(available_amounts) == 2:
-            other, _ = _parse_amount(
-                record.get(available_amounts[1]), available_amounts[1], index
-            )
-            if paid_or_received != other:
-                raise ValueError(f"amount columns conflict at row {index}")
         adapted.append(
             {
                 "sender": _encode_entity(

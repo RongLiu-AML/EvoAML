@@ -73,14 +73,23 @@ def test_adapter_rejects_missing_amount_endpoint_or_duplicate_required_column(
         adapt_ibm_aml_csv(source)
 
 
-@pytest.mark.parametrize(
-    "paid,received",
-    [("10", "11"), ("", "10"), ("10", "bad"), ("-1", "-1")],
-)
-def test_adapter_rejects_conflicting_or_invalid_amounts(paid, received, tmp_path):
+@pytest.mark.parametrize("received", ["11", "", "bad", "-1"])
+def test_adapter_ignores_non_selected_amount_received(received, tmp_path):
     source = write_ibm_csv(
         tmp_path,
-        [f"1,A,2,B,{paid},{received},2022/09/01 00:21,ACH,0"],
+        [f"1,A,2,B,10,{received},2022/09/01 00:21,ACH,0"],
+    )
+
+    assert adapt_ibm_aml_csv(source)[0]["amount"] == 10.0
+
+
+@pytest.mark.parametrize("paid", ["", "bad", "-1", "NaN", "Infinity"])
+def test_adapter_rejects_invalid_selected_amount_without_row_fallback(
+    paid, tmp_path
+):
+    source = write_ibm_csv(
+        tmp_path,
+        [f"1,A,2,B,{paid},10,2022/09/01 00:21,ACH,0"],
     )
 
     with pytest.raises(ValueError):
