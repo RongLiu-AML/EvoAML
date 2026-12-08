@@ -54,6 +54,19 @@ Run the synthetic workflow example with:
 python3 examples/workflow_demo.py
 ```
 
+To use the user-supplied IBM Transactions for AML dataset for research
+evaluation only:
+
+```bash
+# Download the IBM dataset yourself and keep it outside this repository.
+python3 -m pip install .
+evoaml analyze ./path/to/ibm-transactions.csv --schema ibm_aml --output report.json
+```
+
+EvoAML does not distribute this public synthetic dataset. Results are heuristic
+research outputs, not compliance determinations or evidence of real-world or
+production effectiveness, and always require authorized human review.
+
 The CLI benchmark and the following example both run the labeled synthetic AML
 comparison benchmark:
 
