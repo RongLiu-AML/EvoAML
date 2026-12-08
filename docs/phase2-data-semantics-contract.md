@@ -200,25 +200,20 @@ boundary encounters any of the following:
 - missing file or an unsupported CLI filename suffix;
 - unreadable, empty, or malformed CSV;
 - malformed JSON or a JSON top level that is not an array;
+- a JSON array element that is not an object;
 - an empty transaction sequence;
 - an invalid `sender`, `receiver`, `amount`, or non-empty `timestamp`;
 - a CSV/JSON parse or safe-processing error in the CLI path.
 
-A JSON array element that is not an object is a known fail-closed gap. The JSON
-ingestor currently calls `record.get(...)` before the shared validator can
-reject that element. A string, number, or array element can therefore raise an
-uncaught `AttributeError`, and the CLI does not convert that exception to its
-fixed safe error response. This behavior is not a supported partial result or a
-successful analysis, but it is not yet the documented safe rejection provided
-for validation errors. Callers must provide object elements only; closing this
-gap requires a separate implementation and test change.
+The JSON ingestor checks that every array element is an object before field
+normalization. A string, number, array, boolean, or null element rejects the
+complete dataset with a value error that identifies only its array position and
+does not include the rejected value. No valid prefix is returned for analysis.
 
 Expected public CLI/UI failures that reach the current safe-processing handler
 use a generic message and must not echo supplied identifiers, raw records, file
 contents, or exception details. Library validation errors identify only the
-record position and field rule and must not include the rejected value. The
-non-object JSON gap above bypasses that handler, so generic failure handling is
-not complete for every malformed input.
+record position and field rule and must not include the rejected value.
 
 This boundary is intentionally minimum. The absence of a rejection does not
 mean that currencies, duplicates, timezones, sectors, provenance, privacy, or
