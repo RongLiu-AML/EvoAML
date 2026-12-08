@@ -140,8 +140,9 @@ The current repository does not provide:
 - comprehensive schema and semantic validation beyond the M0-B minimum;
 - operational privacy, penetration, load, or security testing;
 - GNN or attention-model training, evaluation, or inference;
-- calibrated scoring, model validation, explainability evidence, or drift
-  monitoring;
+- calibrated scoring, model validation, validated model explainability or
+  explanation-effectiveness evaluation, or drift monitoring; the existing
+  structured evidence records deterministic rule triggers only;
 - case workflow, investigator disposition, or human approval records;
 - standard SAR fields, XML generation, e-filing, or regulator integration; or
 - production packaging, deployment, observability, or operational controls.
