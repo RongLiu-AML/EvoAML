@@ -81,6 +81,9 @@ jobs:
       - name: Install frozen replay environment
         run: |
           python -m pip install --require-hashes -r spikes/001-gnn-feasibility/replay-requirements.txt
-          python -m pip install --no-deps .
       - name: Compare replay with committed Stage 1 artifacts
-        run: python spikes/001-gnn-feasibility/verify_sealed_replay.py
+        run: |
+          sealed_root="$RUNNER_TEMP/evoaml-stage1-sealed"
+          git worktree add --detach "$sealed_root" 3ef349f0ef6a3eb223fd1fa08581989f1c4a05c7
+          python -m pip install --no-deps --force-reinstall "$sealed_root"
+          python "$sealed_root/spikes/001-gnn-feasibility/verify_sealed_replay.py"
