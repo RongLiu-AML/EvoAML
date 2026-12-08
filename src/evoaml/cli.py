@@ -10,6 +10,7 @@ from evoaml.compliance_adapter.bsa_sar_generator import BSASARGenerator
 from evoaml.core_engine.graph_tracker import GraphTracker
 from evoaml.core_engine.risk_fusion import fuse_risk_score
 from evoaml.core_engine.temporal_pattern import TemporalAnalyzer
+from evoaml.data_pipeline.adapters import adapt_ibm_aml_csv
 from evoaml.data_pipeline.ingestor import MultiSourceIngestor
 
 
@@ -20,8 +21,12 @@ class SafeArgumentParser(argparse.ArgumentParser):
         raise ValueError("invalid command-line arguments")
 
 
-def _load_transactions(path):
+def _load_transactions(path, schema="evoaml"):
     suffix = Path(path).suffix.lower()
+    if schema == "ibm_aml":
+        if suffix != ".csv":
+            raise ValueError("IBM AML input must use .csv")
+        return adapt_ibm_aml_csv(path)
     ingestor = MultiSourceIngestor()
     if suffix == ".csv":
         return ingestor.ingest_csv_logs(path)
@@ -53,6 +58,7 @@ def build_parser():
     analyze.add_argument("input")
     analyze.add_argument("--min-amount", type=float, default=10000)
     analyze.add_argument("--mode", choices=("standard", "enhanced"), default="standard")
+    analyze.add_argument("--schema", choices=("evoaml", "ibm_aml"), default="evoaml")
     analyze.add_argument("--output", required=True)
 
     benchmark = subparsers.add_parser("benchmark", help="run the deterministic synthetic benchmark")
@@ -64,7 +70,9 @@ def main(argv=None):
     try:
         args = build_parser().parse_args(argv)
         if args.command == "analyze":
-            report = _analyze(_load_transactions(args.input), args.min_amount, args.mode)
+            report = _analyze(
+                _load_transactions(args.input, args.schema), args.min_amount, args.mode
+            )
             Path(args.output).write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
             print(json.dumps({"output": str(Path(args.output)), "status": "complete"}, sort_keys=True))
         else:
