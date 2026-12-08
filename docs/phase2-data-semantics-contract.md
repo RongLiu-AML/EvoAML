@@ -97,7 +97,11 @@ or conflicting sector values is not implemented and remains future work.
 - Accepted: an ISO-8601 date or datetime string accepted by
   `datetime.fromisoformat`; direct Python validation also accepts `date` and
   `datetime` objects and converts them with `isoformat()`.
-- Missing, JSON null, or an empty string is normalized to `null`.
+- A missing field/column, JSON null, or a literal empty string reaching the
+  validator is normalized to `null`.
+- A blank cell in an existing CSV `timestamp` column is normally parsed by
+  pandas as NaN and is rejected as a non-string value; it is not normalized to
+  `null` by the current ingestion path.
 - A trailing `Z` is accepted for validation as UTC.
 - Rejected: non-empty values that are not accepted ISO-8601 dates/datetimes.
 
@@ -197,14 +201,24 @@ boundary encounters any of the following:
 - unreadable, empty, or malformed CSV;
 - malformed JSON or a JSON top level that is not an array;
 - an empty transaction sequence;
-- a transaction that is not an object;
 - an invalid `sender`, `receiver`, `amount`, or non-empty `timestamp`;
 - a CSV/JSON parse or safe-processing error in the CLI path.
 
-Expected public CLI/UI failures use a generic message and must not echo supplied
-identifiers, raw records, file contents, or exception details. Library
-validation errors identify only the record position and field rule. They must
-not include the rejected value.
+A JSON array element that is not an object is a known fail-closed gap. The JSON
+ingestor currently calls `record.get(...)` before the shared validator can
+reject that element. A string, number, or array element can therefore raise an
+uncaught `AttributeError`, and the CLI does not convert that exception to its
+fixed safe error response. This behavior is not a supported partial result or a
+successful analysis, but it is not yet the documented safe rejection provided
+for validation errors. Callers must provide object elements only; closing this
+gap requires a separate implementation and test change.
+
+Expected public CLI/UI failures that reach the current safe-processing handler
+use a generic message and must not echo supplied identifiers, raw records, file
+contents, or exception details. Library validation errors identify only the
+record position and field rule and must not include the rejected value. The
+non-object JSON gap above bypasses that handler, so generic failure handling is
+not complete for every malformed input.
 
 This boundary is intentionally minimum. The absence of a rejection does not
 mean that currencies, duplicates, timezones, sectors, provenance, privacy, or
