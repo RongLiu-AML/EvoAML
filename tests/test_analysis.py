@@ -99,6 +99,30 @@ def test_anomaly_includes_real_sector_metadata():
     assert anomaly["sectors"] == ["Energy"]
 
 
+def test_anomaly_includes_structured_computational_evidence():
+    tracker = GraphTracker()
+    tracker.ingest_transaction_graph([
+        {"sender": "A", "receiver": "B", "amount": 9000, "sector": "Energy"},
+    ])
+    anomaly = next(
+        item
+        for item in tracker.detect_anomalous_subgraphs(min_amount=5000)
+        if item["entity_id"] == "A"
+    )
+
+    assert anomaly["evidence"]["High-Amount Edge"] == {
+        "actual_value": 9000.0,
+        "threshold": 5000.0,
+        "comparison": ">",
+        "triggered": True,
+    }
+    centrality = anomaly["evidence"]["High Centrality"]
+    assert centrality["actual_value"] == 1.0
+    assert centrality["threshold"] == 1.0
+    assert centrality["triggered"] is False
+    assert anomaly["evidence"]["relative_thresholds"]["quantile"] == 0.9
+
+
 def test_risk_fusion_is_deterministic_and_transparent():
     temporal = {
         "evolution_detected": False,

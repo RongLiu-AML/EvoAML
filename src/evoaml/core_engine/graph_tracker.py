@@ -22,7 +22,6 @@ class GraphTracker:
         """Load and process transaction graph."""
         self.transactions = validate_transactions(transactions)
         self.graph = self.graph_builder.build_from_transactions(self.transactions)
-        print(f"Loaded graph with {self.graph.number_of_nodes()} nodes and {self.graph.number_of_edges()} edges.")
         return self.graph
     
     def detect_anomalous_subgraphs(
@@ -91,7 +90,58 @@ class GraphTracker:
         for node in self.graph.nodes():
             score = 0.0
             factors = []
+            centrality = float(degree_cent.get(node, 0.0))
+            influence = float(pagerank.get(node, 0.0))
+            in_degree = self.graph.in_degree(node)
+            out_degree = self.graph.out_degree(node)
+            maximum_incident_amount = max(
+                (
+                    float(data.get("weight", 0.0))
+                    for source, target, data in self.graph.edges(data=True)
+                    if node in (source, target)
+                ),
+                default=0.0,
+            )
+            centrality_comparison = ">" if mode == "standard" else ">="
+            influence_comparison = ">" if mode == "standard" else ">="
+            centrality_triggered = (
+                centrality > centrality_threshold
+                if mode == "standard"
+                else centrality >= centrality_threshold
+            )
+            influence_triggered = (
+                influence > influence_threshold
+                if mode == "standard"
+                else influence >= influence_threshold
+            )
             evidence = {
+                "High Centrality": {
+                    "actual_value": centrality,
+                    "threshold": centrality_threshold,
+                    "comparison": centrality_comparison,
+                    "triggered": centrality_triggered,
+                },
+                "High Influence": {
+                    "actual_value": influence,
+                    "threshold": influence_threshold if math.isfinite(influence_threshold) else None,
+                    "comparison": influence_comparison,
+                    "triggered": influence_triggered,
+                },
+                "High Transaction Volume": {
+                    "actual_value": {
+                        "in_degree": in_degree,
+                        "out_degree": out_degree,
+                    },
+                    "threshold": None,
+                    "comparison": "informational only; relative centrality drives scoring",
+                    "triggered": False,
+                },
+                "High-Amount Edge": {
+                    "actual_value": maximum_incident_amount,
+                    "threshold": float(min_amount),
+                    "comparison": ">",
+                    "triggered": node in high_value_nodes,
+                },
                 "relative_thresholds": {
                     "quantile": quantile,
                     "degree_centrality": centrality_threshold,
@@ -99,33 +149,18 @@ class GraphTracker:
                 },
                 "cycle_search": cycle_search,
             }
-            
-            # Degree factor
-            degree_is_outlier = (
-                degree_cent.get(node, 0) > centrality_threshold
-                if mode == "standard"
-                else degree_cent.get(node, 0) >= centrality_threshold
-            )
-            if degree_is_outlier:
+
+            if centrality_triggered:
                 score += 0.3
                 factors.append("High Centrality")
-                evidence["degree_centrality"] = degree_cent.get(node, 0)
-                
-            # Influence factor
-            influence_is_outlier = (
-                pagerank.get(node, 0) > influence_threshold
-                if mode == "standard"
-                else pagerank.get(node, 0) >= influence_threshold
-            )
-            if influence_is_outlier:
+
+            if influence_triggered:
                 score += 0.15
                 factors.append("High Influence")
-                evidence["pagerank"] = pagerank.get(node, 0)
 
-            if node in high_value_nodes:
+            if evidence["High-Amount Edge"]["triggered"]:
                 score += 0.3 if mode == "standard" else 0.35
                 factors.append("High-Amount Edge")
-                evidence["high_amount_edge_threshold"] = float(min_amount)
 
             sectors = sorted(self.graph.nodes[node].get("sectors", []))
             incoming = sum(data.get("weight", 0) for _, _, data in self.graph.in_edges(node, data=True))
@@ -155,6 +190,12 @@ class GraphTracker:
             if mode == "enhanced" and factors:
                 score += 0.05
                 factors.append("Enhanced Sensitivity")
+                evidence["Enhanced Sensitivity"] = {
+                    "actual_value": len(factors) - 1,
+                    "threshold": 1,
+                    "comparison": "triggered_signal_count >= threshold",
+                    "triggered": True,
+                }
                 
             if score > anomaly_threshold:
                 primary_sector = self.graph.nodes[node].get("sector", "General")
