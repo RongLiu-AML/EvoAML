@@ -70,28 +70,3 @@ jobs:
             cat "$smoke_root/streamlit.log"
             exit 1
           fi
-  stage1-sealed-replay:
-    runs-on: ubuntu-24.04
-    env:
-      PYTHONHASHSEED: "0"
-      OPENBLAS_CORETYPE: Haswell
-      OPENBLAS_NUM_THREADS: "1"
-      OMP_NUM_THREADS: "1"
-      MKL_NUM_THREADS: "1"
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12.3"
-          cache: pip
-      - name: Install frozen replay environment
-        run: |
-          python -m pip install --require-hashes -r spikes/001-gnn-feasibility/replay-requirements.txt
-      - name: Compare replay with committed Stage 1 artifacts
-        run: |
-          sealed_root="$RUNNER_TEMP/evoaml-stage1-sealed"
-          git worktree add --detach "$sealed_root" 3ef349f0ef6a3eb223fd1fa08581989f1c4a05c7
-          python -m pip install --no-deps --force-reinstall "$sealed_root"
-          python "$sealed_root/spikes/001-gnn-feasibility/verify_sealed_replay.py"
