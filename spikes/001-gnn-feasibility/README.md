@@ -65,6 +65,15 @@ hashes. It includes SciPy because NetworkX PageRank dispatches to SciPy; an
 environment without SciPy silently exercises the baseline's exception fallback
 and is not an admissible replay environment.
 
+The sealed tensor bytes were produced through NumPy's `x86-64-v4` SIMD path.
+That ISA is not guaranteed across GitHub-hosted runners. Regular CI therefore
+uses `ci/verify_portable_replay.py` as a fail-closed cross-ISA gate: manifests,
+graph hashes, dependency evidence, structure, safety fields, seed coverage, and
+SHA-256 formatting remain exact; metrics and rankings use `abs_tol=1e-10` and
+`rel_tol=1e-12`. When `x86-64-v4` is available, the original byte-for-byte
+comparison also runs as an additional gate. The committed sealed artifacts and
+their original comparison utility remain unchanged.
+
 The public manifest contains only the independent custodian's opaque SHA-256
 commitment. Held-out seeds, graphs, and truth remain inaccessible until this
 specific preregistration commit receives independent approval.
