@@ -114,8 +114,9 @@ explicit-salt identifier hashing.
 privacy controls, production data governance, comprehensive schema semantics,
 and operational provenance.
 
-**Next gate:** define and review a data-semantics and governance contract before
-expanding accepted data or adding connectors.
+**Next gate:** review the [Phase 2 data semantics contract](../phase2-data-semantics-contract.md)
+and address its explicitly unresolved semantics in separate implementation
+slices before expanding accepted data or adding connectors.
 
 ### Phase 3: Graph analysis and AML pattern research — Heuristics implemented; GNN research archived
 
