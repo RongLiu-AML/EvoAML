@@ -19,10 +19,11 @@ evidence, model limitations, and applicable law before taking any action.
 The checked-in prototype currently provides:
 
 1. **Transaction graph construction** using a NetworkX directed graph.
-2. **Graph heuristics** using degree centrality, weighted PageRank, and
-   transaction-count rules to rank entities for review.
-3. **Temporal heuristics** using sliding-window summary statistics and z-score
-   thresholds over caller-supplied numeric histories.
+2. **Explainable graph heuristics** using scale-relative centrality/PageRank
+   thresholds plus cross-sector pass-through, bounded round-tripping cycles,
+   and near-threshold structuring evidence.
+3. **Temporal heuristics** using sliding-window summary statistics over
+   validated, time-aggregated transaction amounts.
 4. **Demonstration text output** that summarizes graph and temporal results.
 5. **A Streamlit demonstration UI** and a command-line workflow example built
    from synthetic or user-supplied CSV data.
@@ -41,6 +42,9 @@ of truth for prototype evaluation; it is not a reproducible production lock.
 python3 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install .
+evoaml analyze transactions.csv --min-amount 10000 --mode standard --output report.json
+evoaml benchmark --seed 20261205
+python3 examples/benchmark_demo.py
 python3 -m streamlit run app.py
 ```
 
@@ -49,6 +53,18 @@ Run the synthetic workflow example with:
 ```bash
 python3 examples/workflow_demo.py
 ```
+
+The CLI benchmark and the following example both run the labeled synthetic AML
+comparison benchmark:
+
+```bash
+python3 examples/benchmark_demo.py
+```
+
+The benchmark command and example inject known synthetic typologies into deterministic background
+traffic and reports Precision@K, Recall@K, F1, and per-typology recall. It is
+only an algorithm-regression baseline; high synthetic metrics do not establish
+real-world, regulatory, or production effectiveness.
 
 The example uses a fixed seed so the same checked-in workflow produces stable
 synthetic values and output. See `examples/` for the current workflow source.
@@ -111,6 +127,17 @@ python3 -m pip install ".[dev]"
 python3 -m pytest -q
 ```
 
+After installation, the standard CLI accepts validated CSV or JSON input and
+runs a deterministic synthetic benchmark:
+
+```bash
+evoaml analyze transactions.csv --min-amount 10000 --mode standard --output report.json
+evoaml benchmark --seed 20261205
+```
+
+CLI reports and dashboard downloads are investigation-support summaries. They
+require human review and are not compliance determinations or filing decisions.
+
 GNNs, attention models, regulatory filing integration, and production hardening
 are future work and require separate contracts, evidence, and independent
 review.
@@ -119,6 +146,7 @@ review.
 
 - [Technical architecture and boundaries](docs/evo_architecture.md)
 - [M1 packaging, installation, and execution contract](docs/m1-packaging-contract.md)
+- [M2 GNN synthetic feasibility contract](docs/m2-gnn-feasibility-contract.md)
 - [Development phases and actual status](docs/planning/development_phases.md)
 - [BSA/AMLA research mapping](docs/bsa_amla_2020_mapping.md)
 

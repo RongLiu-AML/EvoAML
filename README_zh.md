@@ -28,6 +28,9 @@ EvoAML 是一个早期研究与演示原型，用于探索交易数据中的图�
 python3 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install .
+evoaml analyze transactions.csv --min-amount 10000 --mode standard --output report.json
+evoaml benchmark --seed 20261205
+python3 examples/benchmark_demo.py
 python3 -m streamlit run app.py
 ```
 
@@ -36,6 +39,10 @@ python3 -m streamlit run app.py
 ```bash
 python3 examples/workflow_demo.py
 ```
+
+`evoaml benchmark` 与 `examples/benchmark_demo.py` 均运行带标签的确定性合成
+AML 对比基准，输出 Precision@K、Recall@K、F1、各类型召回率和随机召回基线。
+该基准仅用于算法回归比较；合成数据上的高指标不能证明真实环境、监管或生产有效性。
 
 该示例使用固定随机种子，因此相同的仓库版本会生成稳定的合成值与输出。
 
@@ -86,12 +93,22 @@ python3 -m pip install ".[dev]"
 python3 -m pytest -q
 ```
 
+安装后可使用标准 CLI 处理通过校验的 CSV/JSON 输入，或运行确定性合成基准：
+
+```bash
+evoaml analyze transactions.csv --min-amount 10000 --mode standard --output report.json
+evoaml benchmark --seed 20261205
+```
+
+CLI 报告与仪表板下载内容仅用于调查支持，必须经过人工复核，不是合规结论或申报决定。
+
 GNN、注意力模型、监管申报集成和生产加固均属于未来工作，必须另行制定契约、提供证据并接受独立审查。
 
 ## 文档
 
 - [技术架构与边界](docs/evo_architecture.md)
 - [M1 打包、安装与运行契约（英文）](docs/m1-packaging-contract.md)
+- [M2 GNN 合成数据可行性契约（英文）](docs/m2-gnn-feasibility-contract.md)
 - [开发阶段与实际状态](docs/planning/development_phases.md)
 - [BSA/AMLA 研究映射](docs/bsa_amla_2020_mapping.md)
 

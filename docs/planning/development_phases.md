@@ -27,6 +27,13 @@ Current maintenance sequence:
    standard demo commands, and clean-environment acceptance evidence.
 4. **M1-B — packaging implementation:** implement M1-A without changing the
    prototype's analytical behavior or weakening M0 safety boundaries.
+5. **M2-A — GNN feasibility contract:** freeze the research question, graph and
+   label schemas, synthetic evidence boundary, scenario-level split, NetworkX
+   baseline, metrics, minimum improvement gates, reproducibility, failure
+   conditions, and human-review-only output.
+6. **M2-B — synthetic feasibility implementation:** implement and independently
+   evaluate M2-A without replacing the current prototype graph path or making
+   real-world effectiveness claims.
 
 M0-A and M0-B do not complete Phases 3–6. New analytical or regulatory claims
 require separate design, implementation, validation, and review work.

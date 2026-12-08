@@ -24,6 +24,31 @@ def test_json_ingestion_and_graph_aggregation(tmp_path):
     assert graph["A"]["B"]["tx_count"] == 2
 
 
+def test_csv_ingestion_supports_from_to_aliases(tmp_path):
+    source = tmp_path / "transactions.csv"
+    source.write_text(
+        "from,to,amount,sector,timestamp\nA,B,10,Energy,2024-01-01\n",
+        encoding="utf-8",
+    )
+
+    records = MultiSourceIngestor().ingest_csv_logs(source)
+
+    assert records == [{
+        "sender": "A",
+        "receiver": "B",
+        "amount": 10.0,
+        "sector": "Energy",
+        "timestamp": "2024-01-01",
+    }]
+
+
+def test_csv_ingestion_fails_closed_for_invalid_input(tmp_path):
+    source = tmp_path / "transactions.csv"
+    source.write_text("sender,receiver,amount\nA,B,not-a-number\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="finite non-negative"):
+        MultiSourceIngestor().ingest_csv_logs(source)
+
+
 def test_graph_builder_rejects_empty_data():
     with pytest.raises(ValueError, match="non-empty sequence"):
         HeterogeneousGraphBuilder().build_from_transactions([])

@@ -1,11 +1,12 @@
 import streamlit as st
 import pandas as pd
+import json
 
 from evoaml.core_engine.graph_tracker import GraphTracker
+from evoaml.core_engine.risk_fusion import fuse_risk_score
 from evoaml.core_engine.temporal_pattern import TemporalAnalyzer
 from evoaml.compliance_adapter.bsa_sar_generator import BSASARGenerator
-from evoaml.data_pipeline.graph_builder import HeterogeneousGraphBuilder
-from evoaml.data_pipeline.validation import validate_transactions
+from evoaml.data_pipeline.ingestor import MultiSourceIngestor
 
 st.set_page_config(page_title="EvoAML Dashboard", layout="wide")
 
@@ -50,22 +51,8 @@ def generate_demo_data(n=50, seed=DEMO_SEED):
     return transactions
 
 def load_csv_data(file):
-    """Load transaction data from uploaded CSV file."""
-    df = pd.read_csv(file)
-    # Validate required columns
-    required_cols = ['sender', 'receiver', 'amount']
-    missing = [c for c in required_cols if c not in df.columns]
-    if missing:
-        raise ValueError(f"Missing required columns: {missing}")
-    
-    # Normalize to expected format
-    data = df.to_dict('records')
-    for record in data:
-        if 'sector' not in record:
-            record['sector'] = 'General'
-        if 'timestamp' not in record:
-            record['timestamp'] = '2024-01-01'
-    return validate_transactions(data)
+    """Load uploaded CSV data through the shared validated ingestor."""
+    return MultiSourceIngestor().ingest_csv_logs(file)
 
 if st.button("Run Full Analysis", type="primary"):
     try:
@@ -81,40 +68,42 @@ if st.button("Run Full Analysis", type="primary"):
                 st.error("Please select demo data or upload a CSV file.")
                 st.stop()
         
-        # Step 2: Build graph
+        # Step 2: Build graph once and retain it in the analysis engine
         with st.spinner("Building transaction graph..."):
-            builder = HeterogeneousGraphBuilder()
-            graph = builder.build_from_transactions(transactions)
-            stats = builder.get_statistics()
+            tracker = GraphTracker()
+            tracker.ingest_transaction_graph(transactions)
+            stats = tracker.get_statistics()
         
         # Step 3: Graph analysis
         with st.spinner("Running graph-based anomaly detection..."):
-            tracker = GraphTracker()
-            tracker.ingest_transaction_graph(transactions)
-            anomalies = tracker.detect_anomalous_subgraphs(min_amount=min_amount)
+            anomalies = tracker.detect_anomalous_subgraphs(
+                min_amount=min_amount,
+                mode=detection_mode.lower(),
+            )
         
         # Step 4: Temporal analysis
         with st.spinner("Running temporal behavior analysis..."):
-            import numpy as np
-            rng = np.random.default_rng(DEMO_SEED)
             analyzer = TemporalAnalyzer(window_size=10)
             temporal_results = []
             for anomaly in anomalies[:3]:
-                # Generate realistic historical pattern for demo
-                history = rng.lognormal(10, 1, 30).tolist()
-                history[-5:] = [h * 2.0 for h in history[-5:]]
-                result = analyzer.analyze_behavior_evolution(anomaly['entity_id'], history)
+                result = analyzer.analyze_transactions(transactions, anomaly['entity_id'])
                 temporal_results.append(result)
         
         # Step 5: Generate SAR
         with st.spinner("Generating SAR report..."):
             generator = BSASARGenerator()
-            risk_score = temporal_results[0]['temporal_confidence'] if temporal_results else 0.5
+            primary_temporal = temporal_results[0] if temporal_results else {}
+            graph_score = anomalies[0]["risk_score"] if anomalies else 0.0
+            risk_score, fusion = fuse_risk_score(graph_score, primary_temporal)
             report = generator.generate_sar_narrative(
                 anomalies[:3], 
-                temporal_results[0] if temporal_results else {}, 
+                primary_temporal,
                 risk_score
             )
+            report_json = generator.export_json_report(
+                anomalies[:3], primary_temporal, risk_score
+            )
+            report_json["score_components"] = fusion
     
         # Display results
         st.success(f"Analysis Complete! (Data source: {data_source})")
@@ -132,6 +121,76 @@ if st.button("Run Full Analysis", type="primary"):
         
         st.subheader("Investigation Support Summary")
         st.text_area("Prototype Summary", report, height=300)
+        st.caption(f"Score components: {fusion}")
+        st.download_button(
+            "Download JSON investigation summary",
+            data=json.dumps(report_json, indent=2, sort_keys=True),
+            file_name="evoaml-investigation-summary.json",
+            mime="application/json",
+        )
+
+        if anomalies:
+            selected_id = st.selectbox(
+                "Selected entity evidence",
+                [item["entity_id"] for item in anomalies[:5]],
+            )
+            selected = next(item for item in anomalies if item["entity_id"] == selected_id)
+
+            st.markdown("#### Trigger factors and evidence")
+            st.caption(
+                f"Sectors observed: {', '.join(selected.get('sectors', [])) or 'General'}"
+            )
+            evidence_rows = []
+            for signal, details in selected.get("evidence", {}).items():
+                if not isinstance(details, dict):
+                    details = {"value": details}
+                evidence_rows.append({
+                    "entity_id": selected_id,
+                    "signal": signal,
+                    "actual_value": details.get("actual_value", details),
+                    "threshold": details.get("threshold"),
+                    "comparison": details.get("comparison", "supporting evidence"),
+                    "triggered": details.get("triggered", signal in {
+                        "cross_sector_pass_through", "round_tripping", "structuring"
+                    }),
+                })
+            st.dataframe(evidence_rows, use_container_width=True)
+            st.markdown("#### Full evidence detail")
+            st.json({
+                "factors": selected.get("factors", []),
+                "sectors": selected.get("sectors", []),
+                "evidence": selected.get("evidence", {}),
+            })
+
+            st.markdown("#### Observed amount trend")
+            observed = pd.DataFrame([
+                tx for tx in transactions
+                if selected_id in (tx["sender"], tx["receiver"]) and tx.get("timestamp")
+            ])
+            if observed.empty:
+                st.info("Insufficient Data: no timestamped transactions for this entity.")
+            else:
+                observed["timestamp"] = pd.to_datetime(observed["timestamp"], utc=True)
+                trend = observed.groupby(observed["timestamp"].dt.date)["amount"].sum()
+                st.line_chart(trend)
+
+            st.markdown("#### 1-hop transaction flow")
+            neighbors = pd.DataFrame([
+                tx for tx in transactions
+                if selected_id in (tx["sender"], tx["receiver"])
+            ])
+            if neighbors.empty:
+                st.info("No 1-hop transactions available.")
+            else:
+                flow = (
+                    neighbors.groupby(["sender", "receiver", "sector"], dropna=False)
+                    .agg(total_amount=("amount", "sum"), tx_count=("amount", "size"))
+                    .reset_index()
+                )
+                st.dataframe(
+                    flow[["sender", "receiver", "total_amount", "tx_count", "sector"]],
+                    use_container_width=True,
+                )
         
         st.caption("Research prototype | Not a filing or compliance determination")
         

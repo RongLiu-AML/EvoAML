@@ -13,3 +13,4 @@ def test_end_to_end_workflow_is_deterministic(capsys):
     assert first == second
     assert "authorized human review required" in first
     assert "Recommended for filing" not in first
+    assert "demonstration score" in first

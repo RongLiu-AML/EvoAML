@@ -1,0 +1,49 @@
+{
+  "protocol_version": "m2b-stage1-v1",
+  "declared_bands": {
+    "graph_size": "24_entities",
+    "prevalence_by_family": {
+      "cycle": "3_of_24",
+      "fan_in": "4_of_24",
+      "fan_out": "4_of_24",
+      "cross_sector_pass_through": "4_of_24"
+    }
+  },
+  "expected_counts": {"train": 12, "validation": 8, "test": 8},
+  "train": [
+    {"scenario_id":"train-cycle-00","scenario_family":"cycle","seed":10101},
+    {"scenario_id":"train-cycle-01","scenario_family":"cycle","seed":10102},
+    {"scenario_id":"train-cycle-02","scenario_family":"cycle","seed":10103},
+    {"scenario_id":"train-fan-in-00","scenario_family":"fan_in","seed":10201},
+    {"scenario_id":"train-fan-in-01","scenario_family":"fan_in","seed":10202},
+    {"scenario_id":"train-fan-in-02","scenario_family":"fan_in","seed":10203},
+    {"scenario_id":"train-fan-out-00","scenario_family":"fan_out","seed":10301},
+    {"scenario_id":"train-fan-out-01","scenario_family":"fan_out","seed":10302},
+    {"scenario_id":"train-fan-out-02","scenario_family":"fan_out","seed":10303},
+    {"scenario_id":"train-pass-00","scenario_family":"cross_sector_pass_through","seed":10401},
+    {"scenario_id":"train-pass-01","scenario_family":"cross_sector_pass_through","seed":10402},
+    {"scenario_id":"train-pass-02","scenario_family":"cross_sector_pass_through","seed":10403}
+  ],
+  "validation": [
+    {"scenario_id":"validation-cycle-00","scenario_family":"cycle","seed":20101},
+    {"scenario_id":"validation-cycle-01","scenario_family":"cycle","seed":20102},
+    {"scenario_id":"validation-fan-in-00","scenario_family":"fan_in","seed":20201},
+    {"scenario_id":"validation-fan-in-01","scenario_family":"fan_in","seed":20202},
+    {"scenario_id":"validation-fan-out-00","scenario_family":"fan_out","seed":20301},
+    {"scenario_id":"validation-fan-out-01","scenario_family":"fan_out","seed":20302},
+    {"scenario_id":"validation-pass-00","scenario_family":"cross_sector_pass_through","seed":20401},
+    {"scenario_id":"validation-pass-01","scenario_family":"cross_sector_pass_through","seed":20402}
+  ],
+  "test_public": [
+    {"scenario_id":"test-cycle-00","scenario_family":"cycle"},
+    {"scenario_id":"test-cycle-01","scenario_family":"cycle"},
+    {"scenario_id":"test-fan-in-00","scenario_family":"fan_in"},
+    {"scenario_id":"test-fan-in-01","scenario_family":"fan_in"},
+    {"scenario_id":"test-fan-out-00","scenario_family":"fan_out"},
+    {"scenario_id":"test-fan-out-01","scenario_family":"fan_out"},
+    {"scenario_id":"test-pass-00","scenario_family":"cross_sector_pass_through"},
+    {"scenario_id":"test-pass-01","scenario_family":"cross_sector_pass_through"}
+  ],
+  "withheld_full_test_manifest_sha256": "a99e23823881d024838f68f0b97b278e210031c423e49ce64fe9e4b0c468f4ab",
+  "custodian_state": "COMMITTED_AND_WITHHELD_PENDING_PREREGISTRATION_APPROVAL"
+}

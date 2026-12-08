@@ -11,38 +11,51 @@ FinCEN SAR implementation, or filing integration.
 ## Current system flow
 
 ```text
-synthetic records or uploaded CSV
+synthetic records or validated CSV/JSON input
+        |
+        v
+MultiSourceIngestor + shared fail-closed validation
         |
         v
 HeterogeneousGraphBuilder (NetworkX directed graph)
         |
-        +--> GraphTracker (centrality/PageRank/count heuristics)
+        +--> GraphTracker (relative centrality/PageRank thresholds,
+        |                  amount signals, and explainable AML heuristics)
         |
-        +--> TemporalAnalyzer (caller-supplied numeric history,
+        +--> TemporalAnalyzer (observed timestamp/amount histories,
         |                      sliding windows and z-scores)
+        |
+        v
+fuse_risk_score (transparent deterministic heuristic weighting)
         |
         v
 BSASARGenerator (demonstration text or Python dictionary)
         |
         v
-Streamlit display or workflow-demo stdout
+Streamlit display, CLI JSON, or example stdout
 ```
 
-The graph and temporal paths are invoked sequentially by the demo. There is no
-implemented learned fusion model. `app.py` currently chooses one temporal
-confidence value as a demonstration report score; the workflow example passes
-a fixed value. Neither value is a calibrated probability or filing threshold.
+The graph and temporal paths are invoked sequentially by the dashboard, CLI
+analysis command, and workflow example. `fuse_risk_score` combines available
+graph and temporal heuristic components with explicit weights, falling back to
+the graph score when temporal evidence is unavailable or insufficient. This is
+deterministic rule-based fusion, not a learned model. The resulting value is an
+investigation-priority heuristic, not a calibrated probability or filing
+threshold.
 
 ## Module contracts
 
 ### Data pipeline
 
-- `src/evoaml/data_pipeline/graph_builder.py` converts transaction dictionaries or a
-  CSV path into a NetworkX `DiGraph`. Repeated sender/receiver pairs are
-  aggregated by amount and count.
-- `src/evoaml/data_pipeline/ingestor.py` reads JSON records and normalizes a small set
-  of field aliases. It does not currently ingest CSV or databases despite the
-  broader class description.
+- `src/evoaml/data_pipeline/graph_builder.py` converts validated transaction
+  dictionaries into a NetworkX `DiGraph`. Repeated sender/receiver pairs are
+  aggregated by amount and count, and observed sector metadata is retained on
+  graph nodes.
+- `src/evoaml/data_pipeline/ingestor.py` reads CSV from a path or file-like
+  object and JSON from a path. It normalizes the supported `sender`/`from` and
+  `receiver`/`to` aliases, then applies the shared transaction validator. The
+  prototype does not implement database connections despite the broader class
+  name.
 - `src/evoaml/data_pipeline/anonymizer.py` masks limited email patterns and hashes
   account identifiers only when a salt is explicitly supplied by argument or
   environment configuration.
@@ -54,11 +67,16 @@ semantics.
 
 ### Graph analysis
 
-`src/evoaml/core_engine/graph_tracker.py` ranks graph nodes using NetworkX degree
-centrality, weighted PageRank, and degree-count thresholds. It does not contain
-a GNN, embeddings, subgraph isomorphism, a trained anomaly detector, or
-validated typology classifier. Returned risk scores are rule sums, not
-probabilities.
+`src/evoaml/core_engine/graph_tracker.py` ranks graph nodes using distribution-
+relative quantiles for NetworkX degree centrality and weighted PageRank, plus a
+caller-selected high-amount threshold. It also emits explicit evidence for
+three rule-based patterns: cross-sector pass-through, directed round-tripping
+cycles of length two through four, and repeated near-threshold structuring.
+Cycle traversal is bounded and reports whether the evidence search was
+truncated. Results include observed `sector`/`sectors`, trigger factors, and
+structured computational evidence. The module does not contain a GNN,
+embeddings, a trained anomaly detector, or a validated typology classifier.
+Returned risk scores are deterministic rule sums, not probabilities.
 
 ### Temporal analysis
 
@@ -84,9 +102,17 @@ whether a SAR should be filed.
 - `python -m streamlit run app.py` starts the demonstration dashboard after dependencies
   are installed.
 - `python3 examples/workflow_demo.py` runs the synthetic terminal example.
+- `python3 examples/benchmark_demo.py` runs the labeled deterministic synthetic
+  comparison benchmark.
 - The `evoaml` distribution installs the research package from `src/evoaml`.
-  There is no stable CLI, service API, container, supported deployment
-  topology, or compatibility guarantee.
+- The installed `evoaml analyze` command accepts validated CSV or JSON input and
+  writes an investigation-support JSON report. `evoaml benchmark` invokes the
+  same synthetic benchmark implementation as the benchmark example and emits
+  Precision@K, Recall@K, F1, per-typology recall, the random-recall baseline,
+  and explicit synthetic-only/human-review safety fields.
+- The CLI is a prototype execution surface, not a stable service API or
+  compatibility guarantee. There is no container or supported deployment
+  topology.
 
 Both repository demonstration adapters import the installed `evoaml` package;
 they do not mutate the module search path. They remain development
@@ -114,8 +140,9 @@ The current repository does not provide:
 - comprehensive schema and semantic validation beyond the M0-B minimum;
 - operational privacy, penetration, load, or security testing;
 - GNN or attention-model training, evaluation, or inference;
-- calibrated scoring, model validation, explainability evidence, or drift
-  monitoring;
+- calibrated scoring, model validation, validated model explainability or
+  explanation-effectiveness evaluation, or drift monitoring; the existing
+  structured evidence records deterministic rule triggers only;
 - case workflow, investigator disposition, or human approval records;
 - standard SAR fields, XML generation, e-filing, or regulator integration; or
 - production packaging, deployment, observability, or operational controls.
@@ -141,3 +168,42 @@ a new analytical model. Its implemented baseline is:
 Passing M0-B demonstrates only that the documented prototype behaves
 consistently at its current boundary. It does not validate AML effectiveness,
 fairness, legal compliance, or suitability for operational deployment.
+
+## M2 heuristic pipeline behavior
+
+The graph and temporal demonstration paths consume the same validated input
+transactions. Temporal features are deterministic aggregates of observed
+amounts and timestamps; missing or short histories produce `Insufficient Data`
+and are never replaced with generated values. Graph detection applies the
+selected amount threshold and sensitivity mode and carries source sector
+metadata into investigation summaries.
+
+The displayed fused score is a documented weighted combination of graph and
+temporal heuristic components. It is an investigation-priority score, not a
+calibrated probability, evidence of suspicious activity, or a filing threshold.
+All output remains subject to authorized human review.
+
+## M3 explainable heuristics and synthetic benchmark
+
+Graph ranking uses distribution-relative degree-centrality and PageRank
+thresholds rather than fixed cutoffs. Three domain heuristics add explicit
+evidence dictionaries: multi-sector pass-through with balanced inbound/outbound
+amounts, directed cycles of length two through four under a fixed traversal
+budget, and repeated near-threshold outflows inside a bounded time window.
+
+The labeled synthetic benchmark injects these patterns plus recent transaction
+acceleration into deterministic normal background traffic. Its Precision@K,
+Recall@K, F1, and per-typology recall support repeatable algorithm comparisons
+and regression tests. Synthetic performance is not evidence of detection
+quality on real financial data, regulatory effectiveness, production fitness,
+or a filing decision. Human review remains mandatory.
+
+## M2 research boundary
+
+Issue #5's proposed GNN remains an isolated research target. Its graph schema,
+synthetic-only evidence boundary, leakage-safe scenario split, frozen NetworkX
+comparison, feasibility thresholds, and human-review output restrictions are
+defined in the [M2 GNN feasibility contract](m2-gnn-feasibility-contract.md).
+Until that protocol is implemented and independently evaluated, the existing
+NetworkX heuristic remains the only graph-analysis implementation and no GNN
+effectiveness claim is permitted.

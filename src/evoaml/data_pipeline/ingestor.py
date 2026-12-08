@@ -1,5 +1,8 @@
 import json
 import os
+
+import pandas as pd
+
 from evoaml.data_pipeline.validation import validate_transactions
 
 class MultiSourceIngestor:
@@ -41,6 +44,28 @@ class MultiSourceIngestor:
             }
             normalized.append(normalized_record)
         
+        return validate_transactions(normalized)
+
+    def ingest_csv_logs(self, file_path):
+        """Load CSV transactions from a path or file-like object."""
+        if isinstance(file_path, (str, os.PathLike)) and not os.path.exists(file_path):
+            raise FileNotFoundError("CSV data file was not found")
+        try:
+            frame = pd.read_csv(file_path)
+        except (OSError, UnicodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
+            raise ValueError("CSV transaction data could not be parsed") from exc
+
+        records = frame.to_dict("records")
+        normalized = [
+            {
+                "sender": record.get("sender", record.get("from")),
+                "receiver": record.get("receiver", record.get("to")),
+                "amount": record.get("amount"),
+                "sector": record.get("sector", "General"),
+                "timestamp": record.get("timestamp"),
+            }
+            for record in records
+        ]
         return validate_transactions(normalized)
     
     def get_supported_formats(self):
