@@ -214,11 +214,3 @@ defined in the [M2 GNN feasibility contract](m2-gnn-feasibility-contract.md).
 Until that protocol is implemented and independently evaluated, the existing
 NetworkX heuristic remains the only graph-analysis implementation and no GNN
 effectiveness claim is permitted.
-
-The archived spike's tensor byte hashes are specific to NumPy's `x86-64-v4`
-SIMD path. Cross-ISA CI still fails closed on dependency evidence, manifests,
-graph hashes, tensor-hash structure and seed coverage, safety fields, and
-semantic metric/ranking differences beyond `abs_tol=1e-10` and
-`rel_tol=1e-12`. On an `x86-64-v4` runner, the original byte-for-byte replay is
-an additional required check. This portability rule does not change the sealed
-artifacts, algorithm gates, or archived `NOT_DEMONSTRATED` conclusion.

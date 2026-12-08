@@ -92,36 +92,6 @@ jobs:
       - name: Compare replay with committed Stage 1 artifacts
         run: |
           sealed_root="$RUNNER_TEMP/evoaml-stage1-sealed"
-          replay_root="$RUNNER_TEMP/evoaml-stage1-replay"
           git worktree add --detach "$sealed_root" 3ef349f0ef6a3eb223fd1fa08581989f1c4a05c7
           python -m pip install --no-deps --force-reinstall "$sealed_root"
-          python - <<'PY'
-          import json
-          import platform
-          import numpy as np
-
-          np.show_runtime()
-          print(json.dumps({
-              "machine": platform.machine(),
-              "processor": platform.processor(),
-          }, sort_keys=True))
-          PY
-          python "$sealed_root/spikes/001-gnn-feasibility/run_validation.py" \
-            --output "$replay_root"
-          python ci/verify_portable_replay.py \
-            "$sealed_root/spikes/001-gnn-feasibility/artifacts/validation" \
-            "$replay_root"
-          if python - <<'PY'
-          import numpy as np
-          raise SystemExit(
-              0 if np._core._multiarray_umath.__cpu_features__.get("X86_V4") else 1
-          )
-          PY
-          then
-            python "$sealed_root/spikes/001-gnn-feasibility/compare_replays.py" \
-              "$sealed_root/spikes/001-gnn-feasibility/artifacts/validation" \
-              "$replay_root"
-            echo "x86-64-v4 byte-for-byte replay passed"
-          else
-            echo "x86-64-v4 unavailable; byte-for-byte replay is not applicable"
-          fi
+          python "$sealed_root/spikes/001-gnn-feasibility/verify_sealed_replay.py"
