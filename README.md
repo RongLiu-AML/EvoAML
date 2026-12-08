@@ -104,8 +104,11 @@ versions, or provenance semantics.
 - `DataAnonymizer` is experimental and refuses to hash identifiers unless the
   caller supplies a salt explicitly or through `EVOAML_SALT`. Salt storage,
   rotation, and access control remain the caller's responsibility.
-- Generated narratives and console/UI errors may expose supplied values; review
-  the execution environment before processing any non-public data.
+- Generated narratives and console output may expose supplied values. The
+  dashboard replaces unexpected exception text with a fixed public message so
+  input paths, entity identifiers, raw records, and parser details are not
+  echoed through its error display. This does not add audit logging or make the
+  prototype suitable for sensitive or production data.
 
 ## Known gaps and next maintenance slice
 

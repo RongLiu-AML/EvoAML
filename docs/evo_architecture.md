@@ -120,6 +120,13 @@ demonstrations, not deployment interfaces. Installation and clean-environment
 acceptance are defined by the
 [packaging, installation, and execution contract](m1-packaging-contract.md).
 
+The dashboard catches unexpected analysis failures and displays only one fixed,
+non-sensitive public message. Exception text is discarded at this presentation
+boundary so input paths, entity identifiers, raw records, and parser details are
+not echoed to the user. The exception stops the current run rather than
+continuing with fallback analysis. The prototype still has no operational audit
+logging or secure error-monitoring channel.
+
 ## Data and security boundary
 
 Only synthetic or explicitly authorized, de-identified data is in scope. The
