@@ -72,6 +72,8 @@ jobs:
           fi
   stage1-sealed-replay:
     runs-on: ubuntu-24.04
+    env:
+      PYTHONHASHSEED: "0"
     steps:
       - uses: actions/checkout@v5
         with:
