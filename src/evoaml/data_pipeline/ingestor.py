@@ -60,16 +60,18 @@ class MultiSourceIngestor:
             raise ValueError("CSV transaction data could not be parsed") from exc
 
         records = frame.to_dict("records")
-        normalized = [
-            {
+        normalized = []
+        for record in records:
+            timestamp = record.get("timestamp")
+            if pd.isna(timestamp):
+                timestamp = None
+            normalized.append({
                 "sender": record.get("sender", record.get("from")),
                 "receiver": record.get("receiver", record.get("to")),
                 "amount": record.get("amount"),
                 "sector": record.get("sector", "General"),
-                "timestamp": record.get("timestamp"),
-            }
-            for record in records
-        ]
+                "timestamp": timestamp,
+            })
         return validate_transactions(normalized)
     
     def get_supported_formats(self):

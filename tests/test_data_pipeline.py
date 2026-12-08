@@ -61,6 +61,52 @@ def test_csv_ingestion_supports_from_to_aliases(tmp_path):
     }]
 
 
+def test_csv_empty_timestamp_matches_json_null(tmp_path):
+    csv_source = tmp_path / "transactions.csv"
+    csv_source.write_text(
+        "sender,receiver,amount,sector,timestamp\nA,B,10,Energy,\n",
+        encoding="utf-8",
+    )
+    json_source = tmp_path / "transactions.json"
+    json_source.write_text(
+        json.dumps([{
+            "sender": "A",
+            "receiver": "B",
+            "amount": 10,
+            "sector": "Energy",
+            "timestamp": None,
+        }]),
+        encoding="utf-8",
+    )
+
+    csv_records = MultiSourceIngestor().ingest_csv_logs(csv_source)
+    json_records = MultiSourceIngestor().ingest_json_logs(json_source)
+
+    assert csv_records == json_records
+    assert csv_records[0]["timestamp"] is None
+
+
+@pytest.mark.parametrize(
+    ("row", "message"),
+    [
+        (",B,10,Energy,", "sender must be a non-empty string"),
+        ("A,,10,Energy,", "receiver must be a non-empty string"),
+        ("A,B,,Energy,", "amount must be a finite non-negative number"),
+    ],
+)
+def test_csv_empty_timestamp_normalization_does_not_relax_required_fields(
+    row, message, tmp_path
+):
+    source = tmp_path / "transactions.csv"
+    source.write_text(
+        f"sender,receiver,amount,sector,timestamp\n{row}\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match=message):
+        MultiSourceIngestor().ingest_csv_logs(source)
+
+
 def test_csv_ingestion_fails_closed_for_invalid_input(tmp_path):
     source = tmp_path / "transactions.csv"
     source.write_text("sender,receiver,amount\nA,B,not-a-number\n", encoding="utf-8")

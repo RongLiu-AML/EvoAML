@@ -97,11 +97,10 @@ or conflicting sector values is not implemented and remains future work.
 - Accepted: an ISO-8601 date or datetime string accepted by
   `datetime.fromisoformat`; direct Python validation also accepts `date` and
   `datetime` objects and converts them with `isoformat()`.
-- A missing field/column, JSON null, or a literal empty string reaching the
-  validator is normalized to `null`.
-- A blank cell in an existing CSV `timestamp` column is normally parsed by
-  pandas as NaN and is rejected as a non-string value; it is not normalized to
-  `null` by the current ingestion path.
+- A missing field/column, JSON null, a literal empty string, or a blank cell in
+  an existing CSV `timestamp` column is normalized to `null`. The CSV ingestor
+  converts pandas missing values to `null` only for this optional field; missing
+  sender, receiver, or amount cells remain invalid.
 - A trailing `Z` is accepted for validation as UTC.
 - Rejected: non-empty values that are not accepted ISO-8601 dates/datetimes.
 
