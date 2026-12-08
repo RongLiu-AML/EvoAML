@@ -7,6 +7,7 @@ from evoaml.core_engine.risk_fusion import fuse_risk_score
 from evoaml.core_engine.temporal_pattern import TemporalAnalyzer
 from evoaml.compliance_adapter.bsa_sar_generator import BSASARGenerator
 from evoaml.data_pipeline.ingestor import MultiSourceIngestor
+from evoaml.ui_errors import public_analysis_error
 
 st.set_page_config(page_title="EvoAML Dashboard", layout="wide")
 
@@ -194,8 +195,8 @@ if st.button("Run Full Analysis", type="primary"):
         
         st.caption("Research prototype | Not a filing or compliance determination")
         
-    except Exception as e:
-        st.error(f"Error: {str(e)}")
+    except Exception as error:
+        st.error(public_analysis_error(error))
 
 else:
     st.info("Click 'Run Full Analysis' to start the detection pipeline.")
