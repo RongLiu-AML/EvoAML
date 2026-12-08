@@ -58,9 +58,10 @@ ground-truth helper. Additional columns may exist but are not returned.
 
 The implementation may inspect the header to select and validate feature
 columns. When reading transaction rows, it must restrict pandas `usecols` to the
-required feature columns and applicable amount columns. In particular,
-`adapt_ibm_aml_csv` must not include `Is Laundering` in its row read even when
-that column exists.
+required feature columns and the one amount column selected by the priority
+rule below. In particular, `adapt_ibm_aml_csv` must not include `Is Laundering`
+or the non-selected amount column in its row read even when those columns
+exist.
 
 Selected source columns must initially be read as text with pandas' default NA
 token conversion disabled. This preserves leading zeroes in bank/account IDs
@@ -115,16 +116,20 @@ The selected value must pass the existing finite, non-negative amount rule.
 A missing, blank, boolean, non-numeric, negative, NaN, or infinite selected
 value rejects the complete selected dataset.
 
-When both amount columns exist, both values must be parsed and validated. They
-must be numerically equal for every selected row; unequal values are an
-ambiguous currency/unit conversion and reject the complete selected dataset.
-The adapter must not silently choose one conflicting value. No tolerance,
-rounding, exchange-rate lookup, or conversion is applied.
+When both columns exist, `Amount Paid` is the selected column and `Amount
+Received` is not parsed, validated, compared, or returned. Different paid and
+received values are a normal possible result of their respective currencies;
+their inequality is not an adapter error. Conversely, a missing or invalid
+`Amount Paid` value rejects the complete selected dataset even if the same row
+has a valid `Amount Received` value. Fallback is based only on whole-file column
+absence, never row content.
 
-This rule intentionally accepts only data that can be represented by EvoAML's
-single-unit amount contract. Users must preselect or transform a coherent unit
-outside EvoAML when the source contains cross-currency paid/received amounts.
-`--min-amount` is interpreted in that caller-prepared unit.
+This deterministic selection prevents receiving-side values from changing the
+detection input, but it does not establish unit comparability.
+EvoAML does not read currency metadata, convert currencies, round amounts, or
+detect mixed units. The caller must select or prepare a dataset whose chosen
+amount column uses values that are meaningfully comparable for the intended
+research. `--min-amount` is interpreted in that caller-established unit.
 
 ## Timestamp mapping
 
@@ -255,8 +260,10 @@ committed.
 Coverage must include:
 
 - exact column mapping and collision-safe bank/account IDs;
-- `Amount Paid` priority and `Amount Received` fallback;
-- rejection of unequal dual amounts and invalid values in either amount column;
+- `Amount Paid` priority and whole-column `Amount Received` fallback;
+- acceptance of unequal dual amounts using `Amount Paid`;
+- rejection when the selected amount is blank or invalid, without row-level
+  fallback to a valid non-selected amount;
 - IBM slash timestamp normalization and invalid timestamp rejection;
 - payment-format mapping and required-field rejection;
 - valid, invalid, and boundary `max_rows` behavior;
