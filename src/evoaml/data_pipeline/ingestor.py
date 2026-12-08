@@ -55,21 +55,23 @@ class MultiSourceIngestor:
         if isinstance(file_path, (str, os.PathLike)) and not os.path.exists(file_path):
             raise FileNotFoundError("CSV data file was not found")
         try:
-            frame = pd.read_csv(file_path)
+            frame = pd.read_csv(file_path, keep_default_na=False, na_values=[""])
         except (OSError, UnicodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
             raise ValueError("CSV transaction data could not be parsed") from exc
 
         records = frame.to_dict("records")
-        normalized = [
-            {
+        normalized = []
+        for record in records:
+            timestamp = record.get("timestamp")
+            if pd.isna(timestamp):
+                timestamp = None
+            normalized.append({
                 "sender": record.get("sender", record.get("from")),
                 "receiver": record.get("receiver", record.get("to")),
                 "amount": record.get("amount"),
                 "sector": record.get("sector", "General"),
-                "timestamp": record.get("timestamp"),
-            }
-            for record in records
-        ]
+                "timestamp": timestamp,
+            })
         return validate_transactions(normalized)
     
     def get_supported_formats(self):
