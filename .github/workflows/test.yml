@@ -74,6 +74,10 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       PYTHONHASHSEED: "0"
+      OPENBLAS_CORETYPE: Haswell
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@v5
         with:
