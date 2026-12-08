@@ -55,7 +55,7 @@ class MultiSourceIngestor:
         if isinstance(file_path, (str, os.PathLike)) and not os.path.exists(file_path):
             raise FileNotFoundError("CSV data file was not found")
         try:
-            frame = pd.read_csv(file_path)
+            frame = pd.read_csv(file_path, keep_default_na=False, na_values=[""])
         except (OSError, UnicodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
             raise ValueError("CSV transaction data could not be parsed") from exc
 

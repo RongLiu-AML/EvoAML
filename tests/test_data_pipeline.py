@@ -86,6 +86,19 @@ def test_csv_empty_timestamp_matches_json_null(tmp_path):
     assert csv_records[0]["timestamp"] is None
 
 
+@pytest.mark.parametrize("timestamp", ["NA", "N/A", "NaN", "null", "None"])
+def test_csv_non_empty_na_markers_are_rejected_as_timestamps(timestamp, tmp_path):
+    source = tmp_path / "transactions.csv"
+    source.write_text(
+        "sender,receiver,amount,sector,timestamp\n"
+        f"A,B,10,Energy,{timestamp}\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="ISO-8601"):
+        MultiSourceIngestor().ingest_csv_logs(source)
+
+
 @pytest.mark.parametrize(
     ("row", "message"),
     [
