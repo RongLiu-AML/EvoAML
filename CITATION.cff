@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use EvoAML in your research, please cite this software."
+type: software
+title: "EvoAML: Evolutionary Anti-Money Laundering Research Prototype"
+authors:
+  - family-names: "Liu"
+    given-names: "Rong"
+repository-code: "https://github.com/RongLiu-AML/EvoAML"

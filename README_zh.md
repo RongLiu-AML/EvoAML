@@ -2,6 +2,14 @@
 
 [English](README.md) | [中文](README_zh.md)
 
+**项目发起与维护：[Rong (Zoe) Liu](https://github.com/RongLiu-AML)**
+
+EvoAML 是一个开源反洗钱研究原型，帮助分析人员查看交易主体之间的关系、
+识别付款活动随时间的变化，并理解哪些线索值得进一步核查。
+
+[原始仓库](https://github.com/RongLiu-AML/EvoAML) ·
+[LinkedIn](https://www.linkedin.com/in/rong-zoe-liu/)
+
 ## 状态与范围
 
 EvoAML 是一个早期研究与演示原型，用于探索交易数据中的图结构和时序信号。它不是生产级监控系统、经过验证的模型、监管级控制措施或申报系统。输出仅用于辅助调查排序，不能据此认定可疑活动、作出法律或合规结论，也不能自动决定是否提交可疑活动报告（SAR）。
