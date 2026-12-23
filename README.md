@@ -2,6 +2,16 @@
 
 [English](README.md) | [中文](README_zh.md)
 
+**Created and maintained by [Rong (Zoe) Liu](https://github.com/RongLiu-AML)**
+
+EvoAML is an open-source research prototype for anti-money laundering analysis.
+It helps analysts explore transaction networks, examine changes in payment
+activity over time, and understand why an entity was flagged for further
+review.
+
+[Original repository](https://github.com/RongLiu-AML/EvoAML) ·
+[LinkedIn](https://www.linkedin.com/in/rong-zoe-liu/)
+
 ## Status and scope
 
 EvoAML is an early research and demonstration prototype for exploring graph and
